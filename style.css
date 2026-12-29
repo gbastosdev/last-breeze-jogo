@@ -65,6 +65,21 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 .ficha.caro small { background: #c93a3a; }
 #dica { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); margin: 0; max-width: min(400px, 34vw); padding: 6px 14px; text-align: center; font-size: 13px; background: var(--creme); border: 3px solid var(--tinta); border-radius: 14px; pointer-events: none; }
 
+/* Carta em que se clicou. */
+#ficha { position: absolute; top: 186px; right: 12px; width: 196px; overflow: hidden; background: var(--creme); border: 3px solid var(--tinta); border-radius: 18px; box-shadow: 0 4px 0 var(--tinta); pointer-events: none; }
+#ficha .foto { position: relative; background: linear-gradient(#ffffffa0, #ffffff10) var(--cor); border-bottom: 3px solid var(--tinta); }
+#ficha canvas { display: block; width: 120px; height: 120px; margin: 0 auto; }
+#ficha .estrelas { position: absolute; top: 6px; left: 8px; font-size: 16px; line-height: 1.2; color: var(--amarelo); -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; }
+#ficha .classe { position: absolute; right: 6px; bottom: 6px; padding: 1px 8px; font-size: 12px; background: var(--creme); border: 2px solid var(--tinta); border-radius: 999px; }
+#ficha .corpo { padding: 8px 12px 10px; }
+#ficha small, #ficha .corpo > b { display: block; line-height: 1.2; }
+#ficha .corpo > b { font-size: 17px; }
+#ficha dl { margin: 8px 0; padding: 6px 0; border-block: 2px solid #e3c99a; }
+#ficha dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#ficha dt { font-size: 12px; }
+#ficha dd { margin: 0; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ficha p { margin: 0; font-size: 13px; font-weight: 400; }
+
 #painel { position: fixed; inset: 0; z-index: 5; overflow: auto; padding: 18px 12px; background: #2a1845e0; display: flex; flex-direction: column; align-items: center; text-align: center; color: #fff; }
 #painel.curto { justify-content: center; }
 #painel h1 { margin: 0; font-size: clamp(34px, 6vw, 60px); line-height: 1.1; color: var(--amarelo); -webkit-text-stroke: 10px var(--tinta); paint-order: stroke fill; }
@@ -124,8 +139,18 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
   .faixa { padding: 4px 18px; }
   #centro { top: 66px; left: 12px; transform: none; }
   #controles button { padding: 4px 8px; font-size: 13px; }
+  #mao { gap: 24px; }
   .ficha.primeira canvas { width: 66px; height: 74px; }
   .ficha canvas { width: 34px; height: 42px; }
+  #ficha { top: auto; right: 8px; left: 8px; bottom: 6px; width: auto; display: flex; }
+  #ficha .foto { flex: none; width: 104px; border-bottom: 0; border-right: 3px solid var(--tinta); }
+  #ficha canvas { width: 98px; height: 98px; }
+  #ficha .corpo { flex: 1; padding: 5px 10px 6px; }
+  #ficha .corpo > b { font-size: 15px; }
+  #ficha dl { display: flex; gap: 14px; margin: 3px 0; padding: 2px 0; }
+  #ficha dd { font-size: 15px; }
+  #ficha dt { font-size: 11px; white-space: nowrap; }
+  #ficha p { font-size: 12px; line-height: 1.2; }
   #dica { bottom: 216px; max-width: 92vw; width: max-content; }
 }
 @media (min-width: 761px) { #vidasNumero { display: none; } }

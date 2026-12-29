@@ -5,7 +5,7 @@
   const UB = (globalThis.UB = globalThis.UB || {});
   const URL_BASE = 'wss://rms.metered.ca/v1?key=';
   const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const STUN = [{ urls: ['stun:stun.relay.metered.ca:80'] }];
+  const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478', 'stun:stun.relay.metered.ca:80'] }];
 
   UB.openSocket = (url) => new WebSocket(url);
   UB.roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => LETTERS[n % LETTERS.length]).join('');
@@ -170,7 +170,7 @@
   const PEER_URL = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
   const hidden = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('');
   UB.PeerRoom = class extends UB.Room {
-    get hostId() { return 'ultima-brasa-' + this.code; }
+    get hostId() { return `ultima-brasa-${UB.NET_VERSION}-${this.code}`; }
 
     connect() {
       this.servers = localServers();
@@ -235,12 +235,17 @@
     async finish(payload) {
       this.answered = true;
       this.on.status('Sala encontrada. Conectando...');
-      this.wait(30000);
+      this.wait(35000);
+      this.planB(this.link);
       try { await this.link.finish(UB.packCode('a', String(payload.sdp.sdp))); } catch { this.fail('A resposta da sala veio com erro. Tente de novo.'); }
     }
     async welcome(from, payload) {
       if (!payload || !payload.sdp) return;
-      if (payload.connectionId === this.connectionId) return;
+      // Pedido repetido: a resposta pode ter se perdido no caminho.
+      if (payload.connectionId === this.connectionId) {
+        if (this.link && this.link.pc.localDescription) this.say('ANSWER', from, this.link);
+        return;
+      }
       // Quem recarregou a página volta com outra identidade: vale a chegada mais nova.
       this.connectionId = payload.connectionId;
       this.on.status('Seu amigo chegou. Conectando...');
@@ -250,19 +255,46 @@
         link.close();
         this.link = null;
         this.on.status('A conexão com seu amigo falhou. Peça para ele entrar de novo.');
-      }, 30000);
+      }, 40000);
       try {
         await link.accept(UB.packCode('o', String(payload.sdp.sdp)));
         [link.host, link.me] = [true, 0];
-        if (this.link === link && !this.done) this.say('ANSWER', from, link);
+        if (this.link !== link || this.done) return;
+        this.say('ANSWER', from, link);
+        this.planB(link);
       } catch { this.on.status('Não entendi o pedido do seu amigo. Peça para ele recarregar a página.'); }
+    }
+    // Se a ligação direta não abrir logo, as jogadas passam pelo servidor de repasse (repasse.js).
+    planB(link) {
+      this.dropPlanB();
+      const valid = () => this.link === link && !this.done && link.state === 'new';
+      this.soon = setTimeout(() => {
+        if (!valid()) return;
+        const relay = (this.relay = new UB.Relay(this.connectionId, link.me, () => {
+          this.relay = null;
+          link.useRelay(relay);
+        }));
+        if (!link.host) return;
+        this.later = setTimeout(() => {
+          if (!valid()) return;
+          this.on.status('A rede não deixou ligar direto. Conectando pelo servidor...');
+          relay.start();
+        }, 2500);
+      }, 2500);
+    }
+    dropPlanB() {
+      clearTimeout(this.soon);
+      clearTimeout(this.later);
+      if (this.relay) this.relay.close();
+      this.relay = null;
     }
     wait(ms) {
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.fail(this.answered ? 'As redes de vocês não deixaram a conexão passar. Tentem outra rede.' : 'Não achei essa sala. Confira o código com seu amigo.'), ms);
+      this.timer = setTimeout(() => this.fail(this.answered ? 'Não deu para conectar com seu amigo. Recarreguem a página os dois e criem outra sala.' : 'Não achei essa sala. Confira o código e recarreguem a página os dois, para ficarem na mesma versão.'), ms);
     }
     leave() {
       clearTimeout(this.again);
+      this.dropPlanB();
       super.leave();
     }
   };

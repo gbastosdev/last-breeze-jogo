@@ -162,6 +162,23 @@
       });
       return Math.min(haste, UB.RULES.hasteCap) + this.heroHelp(this.units[slot], 'haste');
     }
+    // Números mostrados no painel: já contam nível, herói, vizinhos e crescimento.
+    statsOf(slot) {
+      const unit = this.units[slot];
+      const def = UB.CARDS[unit.type];
+      const power = this.powerOf(unit);
+      const wait = def.interval ? def.interval / (1 + this.hasteAt(slot)) : 0;
+      const hit = (def.damage || 0) * power * (1 + (def.crit || 0) * ((def.critPower || 1) - 1));
+      return {
+        wait,
+        dps: wait ? hit / wait + (def.burn || 0) * power : 0,
+        coins: def.income ? this.incomeOf(unit) : 0,
+        boost: def.aura ? (def.haste + def.hastePerLevel * (unit.level - 1)) * this.cardPower(unit) : 0,
+      };
+    }
+    incomeOf(unit) {
+      return Math.round(UB.CARDS[unit.type].income * UB.pow(2.1, unit.level - 1) * this.cardPower(unit));
+    }
     rangeOf(unit) {
       const def = UB.CARDS[unit.type];
       return def.aura || (def.range ? def.range + 0.1 * (unit.level - 1) : 0);
@@ -293,7 +310,7 @@
       const def = UB.CARDS[unit.type];
       const power = this.powerOf(unit);
       if (def.income) {
-        const coins = Math.round(def.income * UB.pow(2.1, unit.level - 1) * this.cardPower(unit));
+        const coins = this.incomeOf(unit);
         this.players[unit.owner].coins += coins;
         this.emit('income', { slot, coins });
         return true;

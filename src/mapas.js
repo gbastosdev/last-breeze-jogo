@@ -111,7 +111,7 @@
       if (far(n, fire) > 3.6 || trail.has(n) || around(n).some((o) => trail.has(o))) continue;
       const f = spot(fire);
       // Atrás da fogueira é melhor: na frente, o herói tampa cartas.
-      near.push([n, far(n, fire) + (spot(n).y > f.y ? 0.6 : 0) + (inside(n) ? 0 : 0.4)]);
+      near.push([n, far(n, fire) + (spot(n).y > f.y ? 1.7 : 0) + (inside(n) ? 0 : 0.4)]);
     }
     let heroes = null;
     let least = Infinity;

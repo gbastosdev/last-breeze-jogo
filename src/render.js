@@ -68,13 +68,13 @@
       this.view = base;
       this.size = [2, 2];
       const pts = [];
-      for (const s of [...b.slots, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 2.5 : 1.05]) pts.push(this.P(s.x, s.y, y));
+      for (const s of [...b.slots, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 2 : 0.85]) pts.push(this.P(s.x, s.y, y));
       const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
       const tall = this.turn > 0;
-      const pad = { top: (tall ? 158 : 60) * ratio, bottom: (tall ? 176 : 42) * ratio, side: (tall ? 14 : 40) * ratio };
-      const [boxW, boxH] = [w - pad.side * 2, h - pad.top - pad.bottom];
+      const pad = { top: (tall ? 158 : 60) * ratio, bottom: (tall ? 176 : 96) * ratio, left: (tall ? 14 : 24) * ratio, right: (tall ? 14 : w / ratio > 760 ? 222 : 24) * ratio }; // à direita fica o painel da carta
+      const [boxW, boxH] = [w - pad.left - pad.right, h - pad.top - pad.bottom];
       const k = Math.min(boxW / ((x1 - x0) / 2 * w), boxH / ((y1 - y0) / 2 * h));
-      const midX = w / 2;
+      const midX = pad.left + boxW / 2;
       const midY = pad.top + boxH / 2;
       const dx = (midX / w) * 2 - 1 - ((x0 + x1) / 2 - 1) * k;
       const dy = 1 - (midY / h) * 2 - (1 - (y0 + y1) / 2) * k;
@@ -110,12 +110,20 @@
       this.board.slots.forEach((s, i) => {
         let d = Math.hypot(s.x - p.x, s.y - p.y);
         if (units[i]) {
-          const q = this.P(s.x, s.y, 0.6);
+          const q = this.P(s.x, s.y, 0.45);
           d = Math.min(d, Math.hypot(q.x - p.X, (q.y - p.Y) * 0.8) / this.S + 0.14);
         }
         if (d < nearest) [best, nearest] = [i, d];
       });
       return best;
+    }
+
+    // Herói no palanque debaixo do ponteiro, ou -1.
+    heroAt(p) {
+      return this.board.heroes.findIndex((s) => [0.6, 1, 1.4].some((up) => {
+        const q = this.P(s.x, s.y, up);
+        return Math.hypot(q.x - p.X, q.y - p.Y) < this.S * 0.62;
+      }));
     }
 
     addEvent(e) {
@@ -230,7 +238,7 @@
       }      const busy = [...b.slots, ...b.heroes, b.fire];
       for (const lane of b.lanes) for (let d = 0; d < lane.length; d += 0.4) busy.push(lane.at(d));
       const props = [];
-      for (let i = 0; i < 1400 && props.length < 64; i++) {
+      for (let i = 0; i < 1400 && props.length < 34; i++) {
         const spot = { x: b.minX - 5 + random() * (b.maxX - b.minX + 10), y: b.minY - 5 + random() * (b.maxY - b.minY + 9) };
         // Na frente do tabuleiro sobra mais espaço, para nada tampar as cartas.
         if (busy.some((o) => Math.hypot(o.x - spot.x, (o.y - spot.y) * (o.y < spot.y ? 0.55 : 1)) < 1.15)) continue;
@@ -288,7 +296,7 @@
       this.fire(sim, t);
       if (ui.drag && sim.units[ui.drag.slot]) {
         const u = sim.units[ui.drag.slot];
-        e.group([ui.drag.x, 0.45, ui.drag.y], [0, this.turn, Math.sin(t * 9) * 0.08], 1.12, () => UB.model.unit(e, u.type, t));
+        e.group([ui.drag.x, 0.45, ui.drag.y], [0, this.turn, Math.sin(t * 9) * 0.08], 0.85, () => UB.model.unit(e, u.type, t));
       }
       for (const f of this.effects) this.effect3d(f, f.age / f.life, t);
 
@@ -360,6 +368,7 @@
         e.alpha = 1;
         e.target('live');
       };
+      if (ui.info && ui.info.slot !== undefined && ui.info.slot !== active) plate(ui.info.slot, '#7fdcff', 0.5);
       this.board.slots.forEach((s, i) => {
         if (active !== null && sim.canMerge(this.me, active, i)) plate(i, '#ffe04a', 0.6 + Math.sin(t * 6) * 0.15);
         else if (i === active || i === ui.hover) plate(i, sim.canUse(this.me, i) ? '#ffffff' : '#ff5a4a', 0.45);
@@ -379,7 +388,7 @@
       }
       if (!sim.units[shown] && p.coins >= sim.cost(this.me)) {
         e.target('clear').alpha = 0.55;
-        e.group([s.x, TILE_TOP, s.y], [0, this.turn, 0], 0.95, () => UB.model.unit(e, unit.type, t));
+        e.group([s.x, TILE_TOP, s.y], [0, this.turn, 0], 0.68, () => UB.model.unit(e, unit.type, t));
         e.alpha = 1;
         e.target('live');
       }
@@ -395,7 +404,7 @@
       const land = k < 1 ? Math.sin(k * Math.PI * 3) * (1 - k) * 0.25 : 0;
       const pop = k < 1 && u.level > 1 ? 0.3 + 0.7 * k + Math.sin(k * Math.PI) * 0.4 : 1;
       const drop = k < 1 && u.level === 1 ? 2.2 * Math.max(0, 1 - k * 2.6) : 0;
-      const size = (0.92 + u.level * 0.035) * (1 + sim.growthOf(u) * 0.2) * pop;
+      const size = (0.64 + u.level * 0.025) * (1 + sim.growthOf(u) * 0.2) * pop;
       const reach = Math.sin(a * Math.PI) * (u.type === 'palmo' || u.type === 'bumba' ? 0.26 : 0.05);
       // Vira para o alvo ao atacar, sem nunca dar as costas para quem joga.
       let yaw = this.aims[i] - this.turn;
@@ -408,7 +417,7 @@
       }
       if (sim.frozen[i] > 0) {
         e.target('clear').alpha = 0.62;
-        e.add('box', '#8fe4ff', [s.x, 0.66, s.y], [0.82, 1.05, 0.78], [0, 0.3, 0.05], 0.2, 1);
+        e.add('box', '#8fe4ff', [s.x, 0.55, s.y], [0.66, 0.78, 0.62], [0, 0.3, 0.05], 0.2, 1);
         e.alpha = 1;
         e.target('live');
       }
@@ -416,8 +425,8 @@
 
     hero(sim, s, i, t) {
       const e = this.engine;
-      e.group([s.x, 0.63, s.y], [0, this.turn, 0], 1.5, () => UB.model.unit(e, sim.players[i].hero, t));
-      if (sim.players.length > 1) e.add('gem', OWNER[i], [s.x, 2.72 + Math.sin(t * 3 + i) * 0.05, s.y], [0.2, 0.3, 0.2], [0, t * 2, 0], 0.5, 1);
+      e.group([s.x, 0.63, s.y], [0, this.turn, 0], 1.1, () => UB.model.unit(e, sim.players[i].hero, t));
+      if (sim.players.length > 1) e.add('gem', OWNER[i], [s.x, 2.15 + Math.sin(t * 3 + i) * 0.05, s.y], [0.2, 0.3, 0.2], [0, t * 2, 0], 0.5, 1);
     }
     trap(o, t) {
       const e = this.engine;
@@ -455,7 +464,7 @@
       const walk = m.stunLeft > 0 ? 0 : t + m.id * 0.37;
       const hurt = Math.max(0, 1 - (sim.time - m.struck) / 0.16);
       const rise = 0.35 + 0.65 * Math.min(1, m.dist / 0.8);
-      const size = def.size * 2.05 * rise;
+      const size = def.size * 1.55 * rise;
       const hop = m.stunLeft > 0 || def.boss ? 0 : Math.abs(Math.sin(walk * 7)) * 0.07;
       // De lado para a câmera na maior parte do tempo, para o rosto não sumir ao subir a trilha.
       let yaw = Math.atan2(q.x - p.x, q.y - p.y) - this.turn;
@@ -465,7 +474,7 @@
       const side = def.boss ? 0 : ((m.id * 7) % 5 - 2) * 0.07;
       const [x, y] = [m.x + side * Math.cos(yaw), m.y + side * 0.8];
       e.group([x, hop, y], [0, this.turn + yaw, Math.sin(walk * 6) * 0.06], [size * (1 + hurt * 0.18), size * (1 - hurt * 0.18), size * (1 + hurt * 0.18)], () => UB.model.monster(e, m.type, walk, m.phase));
-      const r = def.size;
+      const r = def.size * 0.76;
       const veil = (shape, color, alpha, pos, dim, glow = 0.3, turn = null) => {
         e.target('clear').alpha = alpha;
         e.add(shape, color, pos, dim, turn, glow, 1);
@@ -489,7 +498,7 @@
       const big = def.boss || def.twin;
       if (m.hp >= m.maxHp && !big) return;
       const { g, S } = this;
-      const p = this.P(m.x, m.y, def.size * ({ inverno: 4.4, maeGeada: 3.9, coruja: 3.7, guardiao: 3.5, mamute: 3 }[m.type] || 2.7));
+      const p = this.P(m.x, m.y, def.size * ({ inverno: 3.4, maeGeada: 3, coruja: 2.9, guardiao: 2.7, mamute: 2.3 }[m.type] || 2.1));
       const w = (def.boss ? 1.3 : big ? 0.8 : 0.5) * S;
       const h = (def.boss ? 0.14 : 0.09) * S;
       g.fillStyle = INK;

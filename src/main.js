@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const STEP = 1 / 60;
   const canvas = $('tela');
-  const ui = { clock: 0, hover: null, selected: null, drag: null, waiting: [], ping: false };
+  const ui = { clock: 0, hover: null, selected: null, drag: null, waiting: [], ping: false, info: null };
   const choice = { deck: ['pipoca', 'aroeira', 'bumba', 'zabumba', 'quitanda'], hero: 'brasa', mode: 'coop' };
   let renderer;
   try {
@@ -63,7 +63,7 @@
     me = player;
     sim = new UB.Sim(setup);
     renderer.setBoard(sim.board, me);
-    Object.assign(ui, { hover: null, selected: null, drag: null, waiting: [], ping: false });
+    Object.assign(ui, { hover: null, selected: null, drag: null, waiting: [], ping: false, info: null });
     queueKey = waveKey = '';
     pending = waited = 0;
     const other = sim.players[1 - me];
@@ -94,7 +94,7 @@
     text += ` Ganhou ${lenha} de lenha para melhorar cartas e heróis.`;
     if (playing()) {
       link.playing = false;
-      if (link.relayed) text += ` A conexão usou ${Math.round((await link.route()).bytes / 1024)} KB do Metered até agora.`;
+      if (link.relayed) text += ` A conexão usou ${Math.round((await link.route()).bytes / 1024)} KB do servidor de repasse até agora.`;
     }
     // Deixa a última animação aparecer antes do painel.
     setTimeout(() => { if (sim === ended) menu(won ? 'A brasa resistiu' : 'A fogueira se apagou', text); }, won ? 1900 : 1100);
@@ -384,14 +384,22 @@
   });
   canvas.addEventListener('pointerup', (event) => {
     if (!press) return;
-    const slot = renderer.slotAt(renderer.toBoard(event), sim.units);
+    const point = renderer.toBoard(event);
+    const slot = renderer.slotAt(point, sim.units);
     const from = press.slot;
     const dragged = ui.drag;
     const selected = ui.selected;
     press = ui.drag = null;
     ui.selected = null;
     if (event.pointerType === 'touch') ui.hover = null;
-    if (!running || slot < 0) return;
+    if (!running) return;
+    if (!dragged && slot === from) {
+      const hero = slot < 0 || !sim.units[slot] ? renderer.heroAt(point) : -1;
+      const unit = sim.units[slot];
+      // Clicar de novo na mesma carta fecha o painel.
+      ui.info = unit ? (ui.info && ui.info.id === unit.id ? null : { slot, id: unit.id }) : slot < 0 && hero >= 0 && hero < sim.players.length ? { hero } : null;
+    }
+    if (slot < 0) return;
     if (dragged) {
       if (sim.canMerge(me, from, slot)) send({ type: 'merge', from, to: slot });
     } else if (slot !== from) return;
@@ -464,23 +472,49 @@
       $('btAvisar').classList.toggle('ligado', ui.ping);
     }
 
-    const shown = ui.selected ?? ui.hover;
-    const unit = shown !== null ? sim.units[shown] : null;
     const wait = waited > 0.7 && running;
-    $('dica').hidden = !unit && !ui.ping && !wait;
+    $('dica').hidden = !ui.ping && !wait;
     if (wait) setText('dica', 'Esperando seu parceiro...');
     else if (ui.ping) setText('dica', 'Toque num hexágono para avisar seu parceiro.');
-    else if (unit) {
-      const card = UB.CARDS[unit.type];
-      const help = ['damage', 'haste'].map((key) => sim.heroHelp(unit, key)).find((v) => v > 0);
-      const aid = help ? ` ${UB.HEROES[sim.players[unit.owner].hero].name}: +${Math.round(help * 100)}% de ${sim.heroHelp(unit, 'damage') ? 'dano' : 'velocidade'}.` : '';
-      const grown = sim.growthOf(unit) ? ` (agora +${Math.round(sim.growthOf(unit) * 100)}%)` : '';
-      setText('dica', unit.owner === me
-        ? `${card.name}, ${unit.level}★. ${card.trait}${grown}.${aid} Ao fundir vira ${UB.CARDS[p.queue[0]].name}.`
-        : `${card.name}, ${unit.level}★, do seu parceiro.`);
-    }
+    updateCard();
   }
 
+  // Painel da carta (ou do herói) em que se clicou: nível, dano por segundo e recarga.
+  let cardKey = '';
+  function updateCard() {
+    const { info } = ui;
+    const unit = info && info.slot !== undefined ? sim.units[info.slot] : null;
+    // A carta saiu dali (fundiu): o painel fecha.
+    if (info && info.slot !== undefined && (!unit || unit.id !== info.id)) ui.info = null;
+    $('ficha').hidden = !ui.info;
+    if (!ui.info) return;
+    const owner = unit ? unit.owner : info.hero;
+    const id = unit ? unit.type : sim.players[owner].hero;
+    const def = unit ? UB.CARDS[id] : UB.HEROES[id];
+    const key = [id, owner, unit && unit.level].join();
+    if (key !== cardKey) {
+      cardKey = key;
+      UB.portrait($('ficha').querySelector('canvas'), id);
+      $('ficha').style.setProperty('--cor', def.color);
+      $('ficha').querySelector('.estrelas').textContent = unit ? '★'.repeat(unit.level) : 'Herói';
+      $('ficha').querySelector('.classe').textContent = unit ? def.tag : 'Passivo';
+    }
+    const level = sim.players[owner].levels[id] || 1;
+    setText('fichaNivel', `Nv. ${level}${owner === me ? '' : ' · do parceiro'}`);
+    setText('fichaNome', `${def.name}, ${def.title}`);
+    $('ficha').querySelector('dl').hidden = !unit;
+    if (!unit) return setText('fichaTexto', `${def.passive}.`);
+    const s = sim.statsOf(info.slot);
+    const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 100 ? 1 : 0 });
+    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? ['Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(s.dps)];
+    setText('fichaRotulo', label);
+    setText('fichaForca', value);
+    $('fichaLinhaTempo').hidden = !s.wait;
+    if (s.wait) setText('fichaTempo', `${s.wait.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`);
+    const grown = sim.growthOf(unit) ? ` Agora: +${Math.round(sim.growthOf(unit) * 100)}%.` : '';
+    const next = owner === me && unit.level < UB.RULES.maxLevel ? ` Ao fundir, vira ${UB.CARDS[sim.players[me].queue[0]].name}.` : '';
+    setText('fichaTexto', `${def.trait}.${grown}${next}`);
+  }
   function handleEvents() {
     for (const e of sim.events) {
       renderer.addEvent(e);

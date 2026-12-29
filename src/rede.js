@@ -3,7 +3,7 @@
 // O Metered (TURN) entra apenas quando a conexão direta não é possível.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
-  const VERSION = 4;
+  const VERSION = (UB.NET_VERSION = 5);
   const T = { beat: 0, summon: 1, merge: 2, gift: 3, ping: 4, check: 5, hello: 10, start: 11, leave: 12 };
   const NAMES = ['', 'summon', 'merge', 'gift', 'ping'];
 
@@ -114,6 +114,7 @@
     // A resposta pode demorar a ser colada. Reapresentar os endereços mantém a tentativa viva.
     knock(candidates) {
       const add = () => {
+        if (UB.noDirect) return; // só para testar o repasse
         if (this.state !== 'new' || this.pc.signalingState === 'closed') return clearInterval(this.knocking);
         for (const candidate of candidates) this.pc.addIceCandidate({ candidate, sdpMid: '0', sdpMLineIndex: 0 }).catch(() => {});
       };
@@ -131,7 +132,19 @@
       this.delay = this.beatEvery + 6 + Math.min(40, Math.ceil(rtt * 30));
       this.on.open(this);
     }
+    // Troca o canal direto pelo repasse, sem o resto do jogo perceber.
+    useRelay(relay) {
+      if (this.state !== 'new') return relay.close();
+      clearInterval(this.knocking);
+      this.pc.onconnectionstatechange = this.channel.onopen = this.channel.onclose = this.channel.onmessage = null;
+      this.pc.close();
+      this.relay = this.channel = relay;
+      relay.onmessage = (e) => this.receive([...new Uint8Array(e.data)]);
+      relay.onclose = () => this.close();
+      this.opened();
+    }
     async route() {
+      if (this.relay) return { relayed: true, rtt: this.relay.rtt, bytes: this.relay.bytes };
       const stats = await this.pc.getStats();
       let pair;
       stats.forEach((s) => { if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s; });
@@ -164,6 +177,7 @@
       this.state = 'closed';
       clearInterval(this.knocking);
       if (this.pc) this.pc.close();
+      if (this.relay) this.relay.close();
       if (was === 'open') this.on.close();
     }
 
