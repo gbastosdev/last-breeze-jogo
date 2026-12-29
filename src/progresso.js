@@ -34,7 +34,7 @@
     },
     // Recompensa ao fim da partida, mesmo na derrota.
     reward(wave, won) {
-      const lenha = wave * 4 + (won ? 60 : 0);
+      const lenha = wave * 2 + (won ? 60 : 0);
       data.lenha += lenha;
       try { if (wave > this.best()) localStorage.setItem(BEST, wave); } catch { /* sem recorde */ }
       save();

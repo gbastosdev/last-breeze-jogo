@@ -37,7 +37,7 @@
       this.kills = 0;
       this.players = players.map((p) => ({
         deck: p.deck.slice(), hero: p.hero, levels: p.levels || {}, coins: R.startCoins,
-        summons: 0, queue: [], last: null, streak: 0, skillLeft: UB.HEROES[p.hero].cooldown * 0.5, rushLeft: 0, skillAt: -99,
+        summons: 0, queue: [], last: null, streak: 0,
       }));
       for (const p of this.players) while (p.queue.length < R.queueSize) p.queue.push(this.draw(p));
     }
@@ -71,7 +71,7 @@
     // ---- Jogadas ----
     command(c) {
       if (this.status !== 'playing' || !this.players[c.player]) return false;
-      const run = { summon: () => this.summon(c.player, c.slot), merge: () => this.merge(c.player, c.from, c.to), skill: () => this.skill(c.player), gift: () => this.gift(c.player), ping: () => this.ping(c.player, c.slot) }[c.type];
+      const run = { summon: () => this.summon(c.player, c.slot), merge: () => this.merge(c.player, c.from, c.to), gift: () => this.gift(c.player), ping: () => this.ping(c.player, c.slot) }[c.type];
       const done = run ? run() : false;
       if (done) this.log.push({ tick: this.tick, ...c });
       return done;
@@ -109,40 +109,6 @@
       return true;
     }
 
-    skill(player) {
-      const p = this.players[player];
-      const def = UB.HEROES[p.hero];
-      if (p.skillLeft > 0) return false;
-      const k = this.heroPower(p);
-      if (def.blast) {
-        for (const e of this.enemies.slice()) {
-          e.struck = this.time;
-          this.hit(e, e.maxHp * k * (UB.ENEMIES[e.type].boss ? def.blastBoss : def.blast), true);
-        }
-      }
-      if (def.rush) p.rushLeft = def.rushTime;
-      if (def.gift) p.coins += Math.round((def.gift + def.giftPerWave * this.wave) * k);
-      if (def.howl) for (const e of this.enemies) e.stunLeft = Math.max(e.stunLeft, UB.ENEMIES[e.type].boss ? def.howlBoss : def.howl);
-      p.skillLeft = def.cooldown;
-      this.emit('skill', { player, hero: p.hero });
-      p.skillAt = this.time;
-      if (this.players.every((o) => this.time - o.skillAt <= UB.RULES.duetWindow) && this.players.length > 1) this.duet();
-      return true;
-    }
-
-    // Os dois heróis agindo juntos: o melhor golpe do jogo, só no co-op.
-    duet() {
-      const R = UB.RULES;
-      for (const p of this.players) p.skillAt = -99;
-      for (const e of this.enemies.slice()) {
-        const { boss } = UB.ENEMIES[e.type];
-        e.struck = this.time;
-        e.stunLeft = Math.max(e.stunLeft, boss ? R.duetStun / 2 : R.duetStun);
-        this.hit(e, e.maxHp * (boss ? R.duetBoss : R.duetDamage), true);
-      }
-      this.emit('duet', {});
-    }
-
     gift(player) {
       const to = this.players[1 - player];
       const p = this.players[player];
@@ -163,11 +129,18 @@
     heroPower(p) {
       return 1 + UB.RULES.heroLevelPower * ((p.levels[p.hero] || 1) - 1);
     }
+    // Efeitos do herói que valem para a partida: brasas e lentidão.
     heroBonus(player, key) {
       const p = this.players[player];
       return (UB.HEROES[p.hero][key] || 0) * this.heroPower(p);
     }
-    cardPower(unit) {
+    // Ajuda do herói a uma carta do próprio dono, conforme a classe dela.
+    heroHelp(unit, key) {
+      const p = this.players[unit.owner];
+      const { help } = UB.HEROES[p.hero];
+      const fits = !help.tags || help.tags.includes(UB.CARDS[unit.type].tag);
+      return fits ? (help[key] || 0) * this.heroPower(p) : 0;
+    }    cardPower(unit) {
       return 1 + UB.RULES.cardLevelPower * ((this.players[unit.owner].levels[unit.type] || 1) - 1);
     }
     // Força extra de quem cresce a cada wave que passa em campo.
@@ -176,7 +149,7 @@
       return def.growth ? def.growth * Math.min(def.growthWaves, this.wave - unit.born) : 0;
     }
     powerOf(unit) {
-      return UB.pow(UB.RULES.levelPower, unit.level - 1) * (1 + this.growthOf(unit)) * this.cardPower(unit) * (1 + this.heroBonus(unit.owner, 'damage'));
+      return UB.pow(UB.RULES.levelPower, unit.level - 1) * (1 + this.growthOf(unit)) * this.cardPower(unit) * (1 + this.heroHelp(unit, 'damage'));
     }
     hasteAt(slot) {
       const { x, y } = this.board.slots[slot];
@@ -187,10 +160,7 @@
         const o = this.board.slots[i];
         if (UB.len(o.x - x, o.y - y) <= def.aura) haste += (def.haste + def.hastePerLevel * (u.level - 1)) * this.cardPower(u);
       });
-      const { owner } = this.units[slot];
-      const p = this.players[owner];
-      const rush = p.rushLeft > 0 ? UB.HEROES[p.hero].rush : 0;
-      return Math.min(haste, UB.RULES.hasteCap) + this.heroBonus(owner, 'haste') + rush;
+      return Math.min(haste, UB.RULES.hasteCap) + this.heroHelp(this.units[slot], 'haste');
     }
     rangeOf(unit) {
       const def = UB.CARDS[unit.type];
@@ -205,8 +175,10 @@
       this.wave++;
       this.board.lanes.forEach((_, lane) => {
         for (const [type, count, gap, delay] of def.groups) {
-          // Sozinho, os inimigos se dividem entre as duas entradas; no co-op cada uma recebe a wave inteira.
-          for (let i = 0; i < count; i++) if (this.players.length > 1 || UB.ENEMIES[type].twin || i % 2 === (lane + this.wave) % 2) this.spawns.push({ type, lane, at: this.time + wait + delay + i * gap });
+          // Sozinho, a horda se divide entre as entradas; no co-op cada lado recebe a horda inteira.
+          // Chefes e gêmeos são sempre um de cada lado.
+          const { boss, twin } = UB.ENEMIES[type];
+          for (let i = 0; i < count; i++) if (this.players.length > 1 || boss || twin || i % 2 === (lane + this.wave) % 2) this.spawns.push({ type, lane, at: this.time + wait + delay + i * gap });
         }
       });
       this.spawns.sort((a, b) => a.at - b.at);
@@ -215,11 +187,11 @@
 
     spawnEnemy(type, wave, dist, lane = 0) {
       const def = UB.ENEMIES[type];
-      const hp = UB.RULES.hpBase * UB.pow(UB.RULES.hpGrowth, wave - 1) * def.hp * (this.players.length > 1 ? UB.RULES.coopHp : UB.RULES.soloHp);
+      const hp = UB.RULES.hpBase * UB.pow(UB.RULES.hpGrowth, wave - 1) * def.hp * (def.boss && !def.mini ? UB.RULES.bossHp : 1) * (this.players.length > 1 ? UB.RULES.coopHp : UB.RULES.soloHp);
       const enemy = {
         id: this.nextId++, type, wave, lane, dist, hp, maxHp: hp, shield: def.shield ? hp * def.shield : 0, sinceHit: 0,
         slow: 0, slowLeft: 0, stunLeft: 0, stunGuard: 0, mark: 0, markLeft: 0, burn: 0, burnLeft: 0, crackLeft: 0,
-        struck: -1, revived: 0, twinLeft: 0, ability: def.freezeEvery || 0, phase: 1, dead: false, ...this.board.lanes[lane].at(dist),
+        struck: -1, revived: 0, twinLeft: 0, ability: def.freezeEvery || 0, dashIn: def.dashEvery || 0, phase: 1, dead: false, ...this.board.lanes[lane].at(dist),
       };
       this.enemies.push(enemy);
       return enemy;
@@ -248,9 +220,8 @@
       const ratio = enemy.hp / enemy.maxHp;
       const phase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
       if (phase <= enemy.phase) return;
-      const summon = enemy.phase === 1;
       enemy.phase = phase;
-      if (summon) for (let i = 0; i < 10; i++) this.spawnEnemy('enxame', enemy.wave, Math.max(0, enemy.dist - 0.3 * i), enemy.lane);
+      this.freezeSlots(UB.ENEMIES[enemy.type].freezeCount, UB.ENEMIES[enemy.type].freezeTime);
       this.emit('phase', { x: enemy.x, y: enemy.y, phase });
     }
 
@@ -270,7 +241,7 @@
       this.kills++;
       // No co-op, cada jogador recebe pelo seu lado da trilha.
       const owner = enemy.lane % this.players.length;
-      this.players[owner].coins += Math.round(def.coins * (1 + this.heroBonus(owner, 'coins')));
+      this.players[owner].coins += Math.round(def.coins * (1 + UB.RULES.coinGrowth * (enemy.wave - 1)) * (1 + this.heroBonus(owner, 'coins')));
       this.emit('kill', { x: enemy.x, y: enemy.y, enemy: enemy.type, phase: enemy.phase, color: def.color, boss: !!def.boss });
       for (let i = 0; i < (def.splitCount || 0); i++) this.spawnEnemy(def.splitInto, enemy.wave, Math.max(0, enemy.dist - 0.35 * i), enemy.lane);
     }
@@ -419,6 +390,12 @@
         for (const key of ['slowLeft', 'stunLeft', 'stunGuard', 'markLeft', 'burnLeft', 'crackLeft']) e[key] = Math.max(0, e[key] - dt);
         let speed = e.stunLeft > 0 ? 0 : def.speed * pace * (e.slowLeft > 0 ? 1 - e.slow : 1);
         if (def.phases) speed *= [1, 1.15, 1.35][e.phase - 1];
+        // Rasante: de tempos em tempos dispara por um instante.
+        if (def.dashEvery) {
+          e.dashIn -= dt;
+          if (e.dashIn <= 0) speed *= def.dash;
+          if (e.dashIn <= -def.dashTime) e.dashIn = def.dashEvery;
+        }
         e.dist += speed * dt;
         Object.assign(e, this.board.lanes[e.lane].at(e.dist));
         e.sinceHit += dt;
@@ -477,10 +454,6 @@
       while (this.spawns.length && this.spawns[0].at <= this.time) {
         const s = this.spawns.shift();
         this.spawnEnemy(s.type, this.wave, 0, s.lane);
-      }
-      for (const p of this.players) {
-        p.skillLeft = Math.max(0, p.skillLeft - dt);
-        p.rushLeft = Math.max(0, p.rushLeft - dt);
       }
       this.moveEnemies(dt);
       this.stepTraps(dt);

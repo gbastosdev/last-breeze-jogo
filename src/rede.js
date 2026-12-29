@@ -3,9 +3,9 @@
 // O Metered (TURN) entra apenas quando a conexão direta não é possível.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
-  const VERSION = 3;
-  const T = { beat: 0, summon: 1, merge: 2, skill: 3, gift: 4, ping: 5, check: 6, hello: 10, start: 11, leave: 12 };
-  const NAMES = ['', 'summon', 'merge', 'skill', 'gift', 'ping'];
+  const VERSION = 4;
+  const T = { beat: 0, summon: 1, merge: 2, gift: 3, ping: 4, check: 5, hello: 10, start: 11, leave: 12 };
+  const NAMES = ['', 'summon', 'merge', 'gift', 'ping'];
 
   // ---- Convite: só o que muda de uma conexão para outra. O resto do SDP é sempre igual ----
   const field = (sdp, name) => (sdp.match(new RegExp(`a=${name}:(\\S+)`)) || [])[1];

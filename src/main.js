@@ -66,15 +66,11 @@
     Object.assign(ui, { hover: null, selected: null, drag: null, waiting: [], ping: false });
     queueKey = waveKey = '';
     pending = waited = 0;
-    const def = UB.HEROES[sim.players[me].hero];
-    UB.portrait($('btHeroi').querySelector('canvas'), sim.players[me].hero);
-    $('btHeroi').style.setProperty('--cor', def.color);
-    $('btHeroi').title = `${def.skill}: ${def.skillText} (Espaço)`;
-    $('btHeroi').querySelector('b').textContent = def.skill;
     const other = sim.players[1 - me];
     $('parceiro').hidden = !other;
     if (other) {
       UB.portrait($('parceiro').querySelector('canvas'), other.hero);
+      setText('parceiroEstado', UB.HEROES[other.hero].name);
       $('parceiro').style.setProperty('--cor', me ? '#35c9ae' : '#ff7fb0');
     }
   }
@@ -92,8 +88,8 @@
       renderer.celebrate();
     }
     let text = won
-      ? `Vocês venceram as ${UB.WAVES.length} waves com ${sim.lives} de ${UB.RULES.lives} chamas.`
-      : `Vocês chegaram à wave ${sim.wave} e derrotaram ${sim.kills} criaturas.`;
+      ? `Vocês venceram os ${UB.WAVES.length} rounds com ${sim.lives} de ${UB.RULES.lives} chamas.`
+      : `Vocês chegaram ao round ${sim.wave} e derrotaram ${sim.kills} criaturas.`;
     if (sim.players.length < 2) text = text.replace('Vocês venceram', 'Você venceu').replace('Vocês chegaram', 'Você chegou').replace('derrotaram', 'derrotou');
     text += ` Ganhou ${lenha} de lenha para melhorar cartas e heróis.`;
     if (playing()) {
@@ -229,7 +225,7 @@
   }
 
   // ---- Menu ----
-  const HOME = ['Última Brasa', 'Protejam a última fogueira por 20 waves. Funda cartas iguais: o resultado sobe de nível, mas vira o próximo tipo da fila.'];
+  const HOME = ['Última Brasa', 'Protejam a última fogueira por 40 rounds. Funda cartas iguais: o resultado sobe de nível, mas vira o próximo tipo da fila.'];
   function saveChoice() {
     try { localStorage.setItem('ultima-brasa-escolha', JSON.stringify(choice)); } catch { /* sem armazenamento */ }
   }
@@ -271,7 +267,7 @@
       if (panel.hidden || panel.className) return;
       const scroll = panel.scrollTop;
       const best = UB.progress.best();
-      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa lenha', `<b>${UB.progress.lenha}</b> de lenha${best ? ` <small>Recorde: wave ${best}</small>` : ''}`));
+      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa lenha', `<b>${UB.progress.lenha}</b> de lenha${best ? ` <small>Recorde: round ${best}</small>` : ''}`));
       const options = (list, key) => {
         const box = el('div', 'opcoes');
         list.forEach(([value, label]) => {
@@ -284,9 +280,9 @@
       panel.append(options([['coop', 'COOP'], ['solo', 'Sozinho']], 'mode'));      const heroes = el('div', 'cartas');
       for (const id of UB.HERO_IDS) {
         const def = UB.HEROES[id];
-        heroes.append(cardNode(id, def, choice.hero === id, `<span class="traco">${def.passive}</span><span class="traco"><strong>${def.skill}:</strong> ${def.skillText}</span>`, () => { choice.hero = id; build(); }, build));
+        heroes.append(cardNode(id, def, choice.hero === id, `<span class="traco">${def.passive}</span>`, () => { choice.hero = id; build(); }, build));
       }
-      panel.append(el('h2', '', 'Herói <small>lidera o baralho e ajuda todas as cartas</small>'), heroes);
+      panel.append(el('h2', '', 'Herói <small>fica no palanque e ajuda as cartas do baralho</small>'), heroes);
       const cards = el('div', 'cartas');
       for (const id of UB.CARD_IDS) {
         const def = UB.CARDS[id];
@@ -340,9 +336,6 @@
     if (!playing()) return sim.command({ player: me, ...command });
     link.order(sim, command);
     return true;
-  }
-  function useSkill() {
-    if (sim.players[me].skillLeft <= 0) send({ type: 'skill' });
   }
   function gift() {
     if (!sim.players[1 - me]) return;
@@ -409,7 +402,6 @@
   });
   canvas.addEventListener('pointercancel', () => { press = ui.drag = null; });
   canvas.addEventListener('pointerleave', () => { ui.hover = null; });
-  $('btHeroi').onclick = useSkill;
   $('btSom').onclick = toggleSound;
   $('btPausa').onclick = togglePause;
   $('btPresente').onclick = gift;
@@ -417,10 +409,6 @@
   addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA/.test(event.target.tagName)) return;
     const key = event.key.toLowerCase();
-    if (key === ' ' && running) {
-      event.preventDefault();
-      useSkill();
-    }
     const action = { m: toggleSound, p: togglePause, escape: togglePause, g: () => running && gift(), q: () => running && pingMode() }[key];
     if (action) action();
   });
@@ -471,18 +459,9 @@
       }));
     }
 
-    const def = UB.HEROES[p.hero];
-    const ready = p.skillLeft <= 0;
     const other = sim.players[1 - me];
-    const called = other ? UB.RULES.duetWindow - (sim.time - other.skillAt) : 0;
-    $('btHeroi').classList.toggle('pronta', ready && running);
-    $('btHeroi').classList.toggle('dueto', ready && called > 0);
-    $('btHeroi').style.setProperty('--carga', `${Math.round((1 - p.skillLeft / def.cooldown) * 100)}%`);
-    const state = ready ? (called > 0 ? `Dueto! ${Math.ceil(called)}s` : 'Pronta! (Espaço)') : `Volta em ${Math.ceil(p.skillLeft)}s`;
-    if ($('btHeroi').querySelector('small').textContent !== state) $('btHeroi').querySelector('small').textContent = state;
     if (other) {
       setText('parceiroMoedas', String(other.coins));
-      setText('parceiroEstado', other.skillLeft <= 0 ? 'Habilidade pronta' : `Habilidade em ${Math.ceil(other.skillLeft)}s`);
       $('btAvisar').classList.toggle('ligado', ui.ping);
     }
 
@@ -494,9 +473,11 @@
     else if (ui.ping) setText('dica', 'Toque num hexágono para avisar seu parceiro.');
     else if (unit) {
       const card = UB.CARDS[unit.type];
+      const help = ['damage', 'haste'].map((key) => sim.heroHelp(unit, key)).find((v) => v > 0);
+      const aid = help ? ` ${UB.HEROES[sim.players[unit.owner].hero].name}: +${Math.round(help * 100)}% de ${sim.heroHelp(unit, 'damage') ? 'dano' : 'velocidade'}.` : '';
       const grown = sim.growthOf(unit) ? ` (agora +${Math.round(sim.growthOf(unit) * 100)}%)` : '';
       setText('dica', unit.owner === me
-        ? `${card.name}, ${unit.level}★. ${card.trait}${grown}. Ao fundir vira ${UB.CARDS[p.queue[0]].name}.`
+        ? `${card.name}, ${unit.level}★. ${card.trait}${grown}.${aid} Ao fundir vira ${UB.CARDS[p.queue[0]].name}.`
         : `${card.name}, ${unit.level}★, do seu parceiro.`);
     }
   }
@@ -506,8 +487,8 @@
       renderer.addEvent(e);
       UB.audio.play(e);
       if (e.type === 'wave' && e.wave === 1 && sim.players.length > 1) notice(me ? 'Defenda o lado rosa' : 'Defenda o lado verde');
-      else if (e.type === 'wave') notice(e.title ? `Wave ${e.wave}: ${e.title}` : `Wave ${e.wave}`);
-      if (e.type === 'phase') notice(e.phase === 2 ? 'O Inverno chama o granizo' : 'O Inverno endurece');
+      else if (e.type === 'wave') notice(e.title ? `Round ${e.wave}: ${e.title}` : `Round ${e.wave}`);
+      if (e.type === 'phase') notice(e.phase === 2 ? 'O Inverno congela suas cartas' : 'O Inverno endurece');
       if (e.type === 'gift' && e.player !== me) notice(`Seu parceiro mandou ${UB.RULES.gift} brasas`);
       if (e.type === 'won' || e.type === 'lost') finish(e.type === 'won');
     }

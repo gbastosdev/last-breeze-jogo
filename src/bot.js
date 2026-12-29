@@ -43,11 +43,8 @@
   }
 
   UB.bots = {
-    // Posiciona bem, funde cedo e usa a habilidade do herói na hora cheia.
+    // Posiciona bem, e funde cedo.
     habil(sim, player) {
-      const boss = sim.enemies.some((e) => UB.ENEMIES[e.type].boss);
-      const called = sim.players.some((p, i) => i !== player && sim.time - p.skillAt < UB.RULES.duetWindow);
-      if (sim.players[player].skillLeft <= 0 && (called || boss || sim.enemies.length >= 6)) sim.command({ player, type: 'skill' });
       const next = sim.players[player].queue[0];
       const mine = sim.units.filter((u) => u && u.owner === player).length;
       const list = pairs(sim, player).sort((p, q) => sim.units[p[0]].level - sim.units[q[0]].level);

@@ -23,8 +23,6 @@
   const sounds = {
     summon: () => tone(260, 0.16, { type: 'triangle', to: 390 }),
     merge: (e) => [0, 0.07, 0.14].forEach((d, i) => tone(300 * (1 + 0.12 * e.level) * [1, 1.25, 1.5][i], 0.25, { delay: d })),
-    skill: () => [330, 440, 660].forEach((f, i) => tone(f, 0.4, { delay: i * 0.06, type: 'triangle', volume: 0.14 })),
-    duet: () => [392, 494, 587, 784, 988].forEach((f, i) => tone(f, 0.6, { delay: i * 0.05, type: 'triangle', volume: 0.13 })),
     gift: () => [660, 880].forEach((f, i) => tone(f, 0.15, { delay: i * 0.08, volume: 0.08 })),
     ping: () => [880, 1175].forEach((f, i) => tone(f, 0.18, { delay: i * 0.1, volume: 0.09 })),
     twin: () => tone(700, 0.5, { type: 'triangle', volume: 0.1, to: 350 }),

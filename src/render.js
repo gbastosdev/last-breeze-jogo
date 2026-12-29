@@ -46,7 +46,6 @@
       this.attacks = board.slots.map(() => 0);
       this.aims = board.slots.map(() => 0);
       this.born = board.slots.map(() => ({ id: 0, age: 9 }));
-      this.heroAct = board.heroes.map(() => 0);
       this.shake = 0;
       this.built = false;
     }
@@ -69,7 +68,7 @@
       this.view = base;
       this.size = [2, 2];
       const pts = [];
-      for (const s of [...b.slots, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 1.7 : 1.05]) pts.push(this.P(s.x, s.y, y));
+      for (const s of [...b.slots, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 2.5 : 1.05]) pts.push(this.P(s.x, s.y, y));
       const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
       const tall = this.turn > 0;
       const pad = { top: (tall ? 158 : 60) * ratio, bottom: (tall ? 176 : 42) * ratio, side: (tall ? 14 : 40) * ratio };
@@ -121,16 +120,14 @@
 
     addEvent(e) {
       if (e.type === 'shot' || e.type === 'income' || e.type === 'trap') this.attacks[e.slot] = 1;
-      if (e.type === 'skill') this.heroAct[e.player] = 1;
-      if (e.type === 'duet') this.heroAct.fill(1);
       if (e.type === 'shot') {
         const s = this.board.slots[e.slot];
         this.aims[e.slot] = Math.atan2(e.x - s.x, e.y - s.y);
       }
-      const jolt = { leak: 0.2, phase: 0.22, skill: 0.14, duet: 0.3, revive: 0.12, boom: 0.05 }[e.type] || (e.boss ? 0.2 : e.crit ? 0.04 : 0);
+      const jolt = { leak: 0.2, phase: 0.22, revive: 0.12, boom: 0.05 }[e.type] || (e.boss ? 0.2 : e.crit ? 0.04 : 0);
       if (!this.calm) this.shake = Math.max(this.shake, jolt);
       const at = e.slot !== undefined ? { sx: this.board.slots[e.slot].x, sy: this.board.slots[e.slot].y } : {};
-      const life = { shot: e.crit ? 0.6 : 0.26, trap: 0.35, boom: 0.4, kill: e.boss ? 1.1 : 0.5, leak: 0.8, summon: 0.35, merge: 0.6, income: 0.9, freeze: 0.5, phase: 0.8, skill: 1, duet: 1.4, gift: 0.8, ping: 2.2, twin: 1, revive: 0.8 }[e.type];
+      const life = { shot: e.crit ? 0.6 : 0.26, trap: 0.35, boom: 0.4, kill: e.boss ? 1.1 : 0.5, leak: 0.8, summon: 0.35, merge: 0.6, income: 0.9, freeze: 0.5, phase: 0.8, gift: 0.8, ping: 2.2, twin: 1, revive: 0.8 }[e.type];
       if (life && this.effects.length < 260) this.effects.push({ life, age: 0, ...at, ...e });
     }
 
@@ -225,10 +222,12 @@
       for (let i = 0; i < 9; i++) e.add('ball', i % 2 ? '#9a93b0' : '#b3acc6', [b.fire.x + Math.cos(i * TAU / 9) * 0.46, 0.07, b.fire.y + Math.sin(i * TAU / 9) * 0.46], [0.27, 0.2, 0.25], [0, i, 0], 0, 0.1);
       for (let i = 0; i < 3; i++) e.add('cyl', '#7a4a32', [b.fire.x, 0.12, b.fire.y], [0.15, 0.72, 0.15], [Math.PI / 2, i * 1.05, 0], 0, 0.1);
       for (const s of b.heroes) {
-        e.add('cyl', '#8f5c3a', [s.x, 0.12, s.y], [1.0, 0.3, 1.0], null, 0, 0.1);
-        e.add('cyl', '#e9b872', [s.x, 0.27, s.y], [0.88, 0.04, 0.88], null, 0, 0.1);
-      }
-      const busy = [...b.slots, ...b.heroes, b.fire];
+        // Palanque: hexágono maior e mais alto que as casas, com degrau e friso dourado.
+        e.add('hex', '#6b4a7c', [s.x, 0.1, s.y], [1.76, 0.24, 1.76], null, 0, 0.1);
+        e.add('hex', '#8f5c3a', [s.x, 0.34, s.y], [1.52, 0.46, 1.52], null, 0, 0.1);
+        e.add('hex', '#ffc83f', [s.x, 0.56, s.y], [1.6, 0.07, 1.6], null, 0.08, 1);
+        e.add('hex', b.players > 1 ? OWNER[b.heroes.indexOf(s)] : '#e8472b', [s.x, 0.6, s.y], [1.4, 0.06, 1.4], null, 0, 0.1);
+      }      const busy = [...b.slots, ...b.heroes, b.fire];
       for (const lane of b.lanes) for (let d = 0; d < lane.length; d += 0.4) busy.push(lane.at(d));
       const props = [];
       for (let i = 0; i < 1400 && props.length < 64; i++) {
@@ -267,7 +266,6 @@
       if (!this.built) this.build();
       const t = ui.clock;
       this.attacks = this.attacks.map((a) => Math.max(0, a - dt * 4.5));
-      this.heroAct = this.heroAct.map((a) => Math.max(0, a - dt * 1.2));
       this.shake = Math.max(0, this.shake - dt * 0.5);
       sim.units.forEach((u, i) => {
         const b = this.born[i];
@@ -393,7 +391,6 @@
       const a = this.attacks[i];
       const color = UB.CARDS[u.type].color;
       if (u.level >= 3) this.ringAt(s.x, s.y, 0.42 + Math.sin(t * 4) * 0.015, u.level >= 5 ? '#ff6b4a' : '#ffe04a', 0.9, TILE_TOP + 0.03, 0.6);
-      if (sim.players[u.owner].rushLeft > 0) this.ringAt(s.x, s.y, 0.4, '#7be0a8', 0.8 * (1 - (t * 1.5 + i * 0.3) % 1), 0.2 + ((t * 1.5 + i * 0.3) % 1) * 0.9);
       const k = Math.min(1, this.born[i].age / 0.45);
       const land = k < 1 ? Math.sin(k * Math.PI * 3) * (1 - k) * 0.25 : 0;
       const pop = k < 1 && u.level > 1 ? 0.3 + 0.7 * k + Math.sin(k * Math.PI) * 0.4 : 1;
@@ -419,15 +416,9 @@
 
     hero(sim, s, i, t) {
       const e = this.engine;
-      const who = sim.players[i];
-      const a = this.heroAct[i];
-      const color = UB.HEROES[who.hero].color;
-      if (who.skillLeft <= 0) this.ringAt(s.x, s.y, 0.52 + Math.sin(t * 5) * 0.05, '#ffe04a', 0.95, 0.32, 1);
-      e.group([s.x, 0.29 + Math.sin(Math.min(1, a) * Math.PI) * 0.45, s.y], [0, this.turn, 0], 1.34, () => UB.model.unit(e, who.hero, t, a));
-      if (sim.players.length > 1) e.add('gem', OWNER[i], [s.x, 2.15 + Math.sin(t * 3 + i) * 0.05, s.y], [0.18, 0.28, 0.18], [0, t * 2, 0], 0.5, 1);
-      if (a > 0) this.ringAt(s.x, s.y, 0.6 + (1 - a) * 1.4, color, a);
+      e.group([s.x, 0.63, s.y], [0, this.turn, 0], 1.5, () => UB.model.unit(e, sim.players[i].hero, t));
+      if (sim.players.length > 1) e.add('gem', OWNER[i], [s.x, 2.72 + Math.sin(t * 3 + i) * 0.05, s.y], [0.2, 0.3, 0.2], [0, t * 2, 0], 0.5, 1);
     }
-
     trap(o, t) {
       const e = this.engine;
       const k = o.arm > 0 ? 0.7 : 1;
@@ -498,7 +489,7 @@
       const big = def.boss || def.twin;
       if (m.hp >= m.maxHp && !big) return;
       const { g, S } = this;
-      const p = this.P(m.x, m.y, def.size * ({ inverno: 4.4, maeGeada: 3.9, guardiao: 3.5 }[m.type] || 2.7));
+      const p = this.P(m.x, m.y, def.size * ({ inverno: 4.4, maeGeada: 3.9, coruja: 3.7, guardiao: 3.5, mamute: 3 }[m.type] || 2.7));
       const w = (def.boss ? 1.3 : big ? 0.8 : 0.5) * S;
       const h = (def.boss ? 0.14 : 0.09) * S;
       g.fillStyle = INK;
@@ -544,13 +535,6 @@
       } else if (f.type === 'shot' && f.crit) {
         const p = this.P(f.x, f.y, 1 + k * 0.4);
         this.text('CRÍTICO!', p.x, p.y, S * 0.32, '#ffe04a');
-      } else if (f.type === 'skill') {
-        const o = this.board.heroes[f.player];
-        const p = this.P(o.x, o.y, 2.3 + k * 0.4);
-        this.text(UB.HEROES[f.hero].skill + '!', p.x, p.y, S * 0.44, '#ffe04a');
-      } else if (f.type === 'duet') {
-        const size = S * 1.1 * Math.min(1, k * 6);
-        if (size > 1) this.text('DUETO!', this.size[0] / 2, this.size[1] * 0.42, size, '#ffe04a');
       } else if (f.type === 'twin') {
         const p = this.P(f.x, f.y, 1 + k * 0.4);
         this.text('Derrubem o irmão!', p.x, p.y, S * 0.34, '#ff8aa0');
@@ -594,18 +578,8 @@
       else if (f.type === 'phase') this.ringAt(f.x, f.y, k * 4, '#ffffff', 1 - k, 0.3);
       else if (f.type === 'twin' || f.type === 'revive') this.ringAt(f.x, f.y, 0.3 + k * 1.2, f.type === 'twin' ? '#ff5a7a' : '#9fe6ff', 1 - k, 0.15);
       else if (f.type === 'leak') this.ringAt(this.board.fire.x, this.board.fire.y, 0.5 + k * 1.6, '#7fdcff', 1 - k, 0.2);
-      else if (f.type === 'skill') {
-        const o = this.board.heroes[f.player];
-        this.ringAt(o.x, o.y, 0.6 + k * 13, UB.HEROES[f.hero].color, (1 - k) * 0.9, 0.3, 1.5);
-      } else if (f.type === 'duet') {
-        this.board.heroes.forEach((o, i) => { for (const d of [0, 0.15]) if (k > d) this.ringAt(o.x, o.y, (k - d) * 18, i ? '#ff7fb0' : '#35e0c0', 1 - k, 0.35, 2); });
-        const c = this.board.fire;
-        for (let i = 0; i < 26; i++) {
-          const w = i * 0.483;
-          const d = k * 9;
-          e.add('gem', i % 2 ? '#ffd23f' : '#ff7a35', [c.x + Math.cos(w) * d, 0.5 + Math.sin(k * Math.PI) * 2, c.y + Math.sin(w) * d], [0.3 * (1 - k), 0.5 * (1 - k), 0.3 * (1 - k)], [0, k * 9, 0], 0.9);
-        }
-      } else if (f.type === 'gift' && this.board.heroes[1]) {
+      else if (f.type === 'income') burst(f.sx, f.sy + 0.35, 0.25, 7, 0.45, 0.14, ['#8a5a3c', '#ff8a1f', '#6f4630']);
+      else if (f.type === 'gift' && this.board.heroes[1]) {
         const [a, b] = [this.board.heroes[f.player], this.board.heroes[1 - f.player]];
         for (let i = 0; i < 4; i++) {
           const q = Math.max(0, Math.min(1, k * 1.5 - i * 0.12));

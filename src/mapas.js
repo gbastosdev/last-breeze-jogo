@@ -103,23 +103,28 @@
     const size = lanes.map((l) => l.length + tail.length);
     if (Math.min(...size) < 14 || Math.max(...size) > 23 || Math.abs(size[0] - size[1]) > 1) return null;
 
-    // Heróis perto da fogueira, de preferência onde não tampam cartas.
+    // Palanques dos heróis: maiores que uma casa, então nada pode encostar neles.
     const trail = new Set([...tail, ...lanes[0], ...lanes[1]]);
-    const near = new Set(around(fire).flatMap((n) => [n, ...around(n)]).filter((n) => !trail.has(n)));
-    const rate = (n) => Math.abs(far(n, fire) - 1.7) + around(n).slice(1, 3).filter((o) => trail.has(o)).length * 0.5 + (inside(n) ? 0.6 : 0);
+    const near = [];
+    for (let r = -1; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
+      const n = id(c, r);
+      if (far(n, fire) > 3.6 || trail.has(n) || around(n).some((o) => trail.has(o))) continue;
+      const f = spot(fire);
+      // Atrás da fogueira é melhor: na frente, o herói tampa cartas.
+      near.push([n, far(n, fire) + (spot(n).y > f.y ? 0.6 : 0) + (inside(n) ? 0 : 0.4)]);
+    }
     let heroes = null;
     let least = Infinity;
-    for (const a of near) for (const b of near) {
-      const sum = rate(a) + rate(b);
-      if (sum < least && far(a, b) > 1.4 && spot(a).x <= spot(b).x) [heroes, least] = [[a, b], sum];
+    for (const [a, x] of near) for (const [b, y] of near) {
+      if (x + y < least && spot(a).x <= spot(b).x && a !== b && far(a, b) > 1.9) [heroes, least] = [[a, b], x + y];
     }
     if (!heroes) return null;
-
+    const taken = new Set(heroes.flatMap((n) => [n, ...around(n)]));
     // Casas ao longo das trilhas: cada um no seu lado, e as do final para os dois.
     const parts = [new Set(lanes[0]), new Set(lanes[1]), new Set(tail)];
     const lists = [[], [], []];
     for (const n of cells) {
-      if (trail.has(n) || heroes.includes(n)) continue;
+      if (trail.has(n) || taken.has(n)) continue;
       const touch = parts.map((p) => around(n).filter((o) => p.has(o)).length);
       const sum = touch[0] + touch[1] + touch[2];
       if (!sum) continue;
