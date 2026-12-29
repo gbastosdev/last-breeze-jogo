@@ -1,4 +1,5 @@
-// Sala online: o Metered Realtime só apresenta um jogador ao outro.
+// Sala online de 4 caracteres: um servidor só apresenta um jogador ao outro.
+// Com a chave em chave.js é o Metered Realtime; sem ela, o servidor público do PeerJS.
 // São 3 mensagens por sala (chegada, oferta e resposta); aberta a conexão, o servidor é dispensado.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
@@ -7,10 +8,10 @@
   const STUN = [{ urls: ['stun:stun.relay.metered.ca:80'] }];
 
   UB.openSocket = (url) => new WebSocket(url);
-  UB.roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (n) => LETTERS[n % LETTERS.length]).join('');
+  UB.roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => LETTERS[n % LETTERS.length]).join('');
   UB.cleanCode = (text) => {
     const code = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return code.length === 5 ? code : null;
+    return code.length === 4 ? code : null;
   };
 
   // O Metered manda os endereços de STUN e TURN na saudação, já com senha própria da chave.
@@ -24,40 +25,6 @@
   const onlyStun = (list) => {
     const stun = list.filter((s) => [].concat(s.urls).every((u) => /^stuns?:/.test(u)));
     return stun.length ? stun : STUN;
-  };
-
-  // Os códigos viajam por aplicativos de mensagem, que mexem em símbolos como ~ e *.
-  const wrap = (code) => btoa(code).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  UB.readDirect = (text) => {
-    const found = String(text || '').match(/VUI[\w-]{60,}/);
-    try { return found ? atob(found[0].replace(/-/g, '+').replace(/_/g, '/')) : null; } catch { return null; }
-  };
-
-  // Convite direto, sem servidor de salas: o link leva a oferta e o amigo devolve um código de resposta.
-  // on: os mesmos avisos de Room, mais invite(código) para quem convida e reply(código) para quem entra.
-  UB.DirectRoom = class {
-    constructor(offer, on) {
-      this.on = on;
-      const link = (this.link = new UB.Link({ ...on, open: () => { clearTimeout(this.timer); on.open(link); } }, offer ? onlyStun(localServers()) : localServers()));
-      (offer ? link.accept(offer) : link.invite()).then(
-        (code) => { if (link.state !== 'closed') (offer ? on.reply : on.invite)(wrap(code)); },
-        (error) => { if (link.state !== 'closed') this.fail(error.message); },
-      );
-    }
-    async finish(text) {
-      const code = UB.readDirect(text);
-      if (!code) throw new Error('Isto não parece a resposta do seu amigo. Copie o código inteiro.');
-      await this.link.finish(code);
-      this.timer = setTimeout(() => this.fail('As redes de vocês não deixaram a conexão direta passar. Tentem outra rede, como a do celular.'), 30000);
-    }
-    fail(text) {
-      this.cancel();
-      this.on.fail(text);
-    }
-    cancel() {
-      clearTimeout(this.timer);
-      if (this.link.state !== 'open') this.link.close();
-    }
   };
 
   UB.Room = class {
@@ -198,4 +165,106 @@
       this.leave();
     }
   };
+
+  // A mesma sala pelo servidor do PeerJS: quem convida se registra com o código e recebe quem chega.
+  const PEER_URL = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
+  const hidden = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('');
+  UB.PeerRoom = class extends UB.Room {
+    get hostId() { return 'ultima-brasa-' + this.code; }
+
+    connect() {
+      this.servers = localServers();
+      this.token = this.token || hidden(); // o mesmo ao reconectar, para retomar a sala
+      this.guestId = this.guestId || 'ultima-brasa-v-' + hidden();
+      this.id = this.host ? this.hostId : this.guestId;
+      const ws = (this.ws = UB.openSocket(`${PEER_URL}&id=${this.id}&token=${this.token}`));
+      const beat = setInterval(() => this.send({ type: 'HEARTBEAT' }), 5000);
+      ws.onmessage = (e) => {
+        if (this.ws !== ws || this.done) return;
+        let m;
+        try { m = JSON.parse(e.data); } catch { return; }
+        this.receive(m);
+      };
+      ws.onclose = () => {
+        clearInterval(beat);
+        if (this.ws !== ws || this.done) return;
+        if (++this.tries > (this.seen ? 10 : 3)) return this.fail('Não consegui falar com o servidor de salas. Confira sua internet e tente de novo.');
+        this.retry = setTimeout(() => this.connect(), Math.min(8000, 700 * 2 ** this.tries));
+      };
+    }
+    // Formato do PeerJS: quem entra manda a oferta e quem criou a sala responde.
+    say(type, to, link) {
+      const { connectionId } = this;
+      const extra = type === 'OFFER' ? { label: connectionId, reliable: true, serialization: 'binary' } : {};
+      this.send({ type, dst: to, payload: { sdp: { type: type.toLowerCase(), sdp: link.pc.localDescription.sdp }, type: 'data', connectionId, ...extra } });
+    }
+    receive(m) {
+      if (m.type === 'OPEN') {
+        this.tries = 0;
+        const first = !this.seen;
+        this.seen = true;
+        if (!this.host) this.knock();
+        else if (first) this.on.code(this.code);
+      } else if (m.type === 'ID-TAKEN') {
+        // Código em uso por outra dupla: sorteia outro. Depois de criada, a sala mantém o código e tenta de novo.
+        if (!this.seen) this.code = UB.roomCode();
+        this.ws.close();
+      } else if (m.type === 'EXPIRE') {
+        // Ninguém respondeu neste código. O anfitrião pode estar com o jogo em segundo plano, então insiste.
+        if (this.host || this.answered) return;
+        this.on.status('Procurando a sala... Confira o código com seu amigo.');
+        clearTimeout(this.again);
+        this.again = setTimeout(() => this.knock(), 1500);
+      } else if (m.type === 'OFFER' && this.host) this.welcome(m.src, m.payload);
+      else if (m.type === 'ANSWER' && !this.host && m.src === this.hostId && !this.answered) this.finish(m.payload);
+    }
+    // Quem entra: a mesma oferta serve para todas as tentativas.
+    async knock() {
+      if (this.answered || this.done) return;
+      if (!this.link) {
+        this.on.status('Entrando na sala...');
+        this.wait(40000);
+        this.connectionId = 'dc_' + hidden();
+        const link = this.makeLink(this.servers);
+        this.ready = link.invite();
+        [link.host, link.me] = [false, 1]; // aqui, quem faz a oferta é o convidado
+      }
+      await this.ready;
+      if (!this.answered && !this.done) this.say('OFFER', this.hostId, this.link);
+    }
+    async finish(payload) {
+      this.answered = true;
+      this.on.status('Sala encontrada. Conectando...');
+      this.wait(30000);
+      try { await this.link.finish(UB.packCode('a', String(payload.sdp.sdp))); } catch { this.fail('A resposta da sala veio com erro. Tente de novo.'); }
+    }
+    async welcome(from, payload) {
+      if (!payload || !payload.sdp) return;
+      if (payload.connectionId === this.connectionId) return;
+      // Quem recarregou a página volta com outra identidade: vale a chegada mais nova.
+      this.connectionId = payload.connectionId;
+      this.on.status('Seu amigo chegou. Conectando...');
+      const link = this.makeLink(this.servers);
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        link.close();
+        this.link = null;
+        this.on.status('A conexão com seu amigo falhou. Peça para ele entrar de novo.');
+      }, 30000);
+      try {
+        await link.accept(UB.packCode('o', String(payload.sdp.sdp)));
+        [link.host, link.me] = [true, 0];
+        if (this.link === link && !this.done) this.say('ANSWER', from, link);
+      } catch { this.on.status('Não entendi o pedido do seu amigo. Peça para ele recarregar a página.'); }
+    }
+    wait(ms) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.fail(this.answered ? 'As redes de vocês não deixaram a conexão passar. Tentem outra rede.' : 'Não achei essa sala. Confira o código com seu amigo.'), ms);
+    }
+    leave() {
+      clearTimeout(this.again);
+      super.leave();
+    }
+  };
+  UB.openRoom = (code, on) => new (UB.METERED_KEY ? UB.Room : UB.PeerRoom)(code, on);
 })();

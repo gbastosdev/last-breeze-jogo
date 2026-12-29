@@ -104,11 +104,9 @@
   const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   let nextSeed = newSeed();
   let invited = UB.cleanCode(new URLSearchParams(location.search).get('sala'));
-  // Convite direto: a oferta vem depois do #, que o navegador não manda ao servidor da página.
-  let offer = UB.readDirect(location.hash);
   function forgetInvite() {
-    invited = offer = null;
-    if (/[?&]sala=/.test(location.search) || location.hash) history.replaceState(null, '', location.pathname);
+    invited = null;
+    if (/[?&]sala=/.test(location.search)) history.replaceState(null, '', location.pathname);
   }
   function takeOver(text) {
     if (sim.players.length > 1 && !helper && sim.status === 'playing') {
@@ -167,8 +165,7 @@
       lobby('Quase lá', statusLine('Esperando seu amigo clicar em Jogar...'), cancelButton());
       return tryStart();
     }
-    if (offer || !UB.METERED_KEY) openDirect(offer);
-    else openRoom(invited);
+    openRoom(invited);
   }
   function playHelper() {
     if (room) room.cancel();
@@ -181,26 +178,18 @@
   const helperButton = () => button('Jogar com um ajudante', '', playHelper);
 
   function openRoom(code) {
-    prepare(!code, code ? `Sala ${code}` : 'Criando a sala', 'Falando com o servidor...');
-    room = new UB.Room(code, { ...roomEvents(() => openRoom(code)), code: showInvite });
-  }
-  function openDirect(from) {
-    prepare(!from, from ? 'Entrando na partida' : 'Criando o convite', 'Preparando a conexão...');
-    room = new UB.DirectRoom(from, { ...roomEvents(() => openDirect(from)), invite: showDirectInvite, reply: showReply });
-  }
-  function prepare(mine, title, text) {
     ready = true;
+    const mine = !code;
     // O tabuleiro sorteado já aparece atrás enquanto o amigo não chega.
     if (mine) load({ seed: nextSeed, players: [loadout(), pickPartner()] });
-    lobby(title, statusLine(text), cancelButton());
-  }
-  function roomEvents(again) {
-    return {
+    lobby(mine ? 'Criando a sala' : `Sala ${code}`, statusLine('Falando com o servidor...'), cancelButton());
+    room = UB.openRoom(code, {
       status: say,
+      code: showInvite,
       fail: (text) => {
         room = null;
         ready = false;
-        lobby('Não deu certo', statusLine(text), button('Tentar de novo', 'principal', again), helperButton(), cancelButton());
+        lobby('Não deu certo', statusLine(text), button('Tentar de novo', 'principal', () => openRoom(code)), helperButton(), cancelButton());
       },
       open: (opened) => {
         link = opened;
@@ -218,46 +207,20 @@
         takeOver('A conexão caiu. Um ajudante assumiu.');
         if (!$('painel').hidden && $('painel').className === 'sala') menu('A conexão caiu', 'Clique em Jogar para abrir outra sala.');
       },
-    };
-  }
-  // Linha para copiar, com os botões de copiar e compartilhar.
-  function shareLine(text, label, message) {
-    const line = el('p', 'endereco' + (text.length > 90 ? ' longo' : ''));
-    line.textContent = text;
-    const copy = button(label, 'principal', async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        copy.textContent = 'Copiado! Mande ao seu amigo';
-      } catch { getSelection().selectAllChildren(line); }
     });
-    const share = navigator.share ? [button('Compartilhar', '', () => navigator.share({ title: 'Última Brasa', ...message }).catch(() => {}))] : [];
-    return [line, copy, ...share];
-  }
-  function showDirectInvite(code) {
-    const address = `${location.origin}${location.pathname}#convite=${code}`;
-    const form = el('form', 'entrar resposta', '<input placeholder="Cole aqui a resposta do seu amigo" autocomplete="off" aria-label="Resposta do seu amigo"><button>Conectar</button>');
-    const field = form.elements[0];
-    form.onsubmit = async (event) => {
-      event.preventDefault();
-      UB.audio.unlock();
-      if (form.elements[1].disabled) return;
-      form.elements[1].disabled = true;
-      say('Conectando...');
-      try { await room.finish(field.value); } catch (error) {
-        say(error.message);
-        form.elements[1].disabled = false;
-        field.select();
-      }
-    };
-    field.oninput = () => { if (UB.readDirect(field.value)) form.requestSubmit(); };
-    lobby('Chame seu amigo', statusLine('1. Mande o link. 2. Ele devolve um código de resposta. 3. Cole o código aqui. Não feche esta página.'), ...shareLine(address, 'Copiar link', { text: 'Vem defender a fogueira comigo!', url: address }), form, helperButton(), cancelButton());
-  }
-  function showReply(code) {
-    lobby('Falta um passo', statusLine('Mande este código de volta ao seu amigo e deixe esta página aberta. A partida começa quando ele colar.'), ...shareLine(code, 'Copiar resposta', { text: code }), cancelButton());
   }
   function showInvite(code) {
     const address = `${location.origin}${location.pathname}?sala=${code}`;
-    lobby(`Sala ${code}`, ...shareLine(address, 'Copiar link', { text: 'Vem defender a fogueira comigo!', url: address }), statusLine('Esperando seu amigo abrir o link. A partida começa sozinha.'), helperButton(), cancelButton());
+    const copy = button('Copiar link', 'principal', async () => {
+      try {
+        await navigator.clipboard.writeText(address);
+        copy.textContent = 'Copiado! Mande ao seu amigo';
+      } catch { copy.textContent = 'Não deu para copiar: diga o código'; }
+    });
+    const line = el('p', 'codigo');
+    line.textContent = code;
+    const share = navigator.share ? [button('Compartilhar', '', () => navigator.share({ title: 'Última Brasa', text: 'Vem defender a fogueira comigo!', url: address }).catch(() => {}))] : [];
+    lobby('Código da sala', line, copy, ...share, statusLine('Diga este código ao seu amigo: ele digita em Código da sala e clica em Entrar. A partida começa sozinha.'), helperButton(), cancelButton());
   }
 
   // ---- Menu ----
@@ -330,18 +293,15 @@
       panel.append(el('h2', '', `Baralho <small>${choice.deck.length} de 5 cartas</small>`), cards);
 
       const start = button('Jogar', 'principal', play);
-      if (choice.mode === 'coop' && !online()) {
-        if (offer) start.textContent = 'Entrar na partida do seu amigo';
-        else if (invited && UB.METERED_KEY) start.textContent = `Entrar na sala ${invited}`;
-      }
+      if (choice.mode === 'coop' && invited && !online()) start.textContent = `Entrar na sala ${invited}`;
       if (choice.deck.length !== 5) {
         start.textContent = `Escolha 5 cartas (${choice.deck.length} agora)`;
         start.disabled = true;
       } else saveChoice();
       panel.append(start);
-      if (choice.mode === 'coop' && UB.METERED_KEY && !invited && !offer && !online()) {
+      if (choice.mode === 'coop' && !invited && !online()) {
         // Para quem recebeu só o código, sem o link.
-        const form = el('form', 'entrar', '<input maxlength="7" placeholder="Código da sala" autocomplete="off" aria-label="Código da sala"><button>Entrar</button>');
+        const form = el('form', 'entrar', '<input maxlength="4" placeholder="Código da sala" autocomplete="off" aria-label="Código da sala"><button>Entrar</button>');
         form.onsubmit = (event) => {
           event.preventDefault();
           const code = UB.cleanCode(form.elements[0].value);
@@ -451,13 +411,9 @@
     const action = { m: toggleSound, p: togglePause, escape: togglePause, g: () => running && gift(), q: () => running && pingMode() }[key];
     if (action) action();
   });
-  // Convite aberto numa aba onde o jogo já estava.
-  addEventListener('hashchange', () => { if (!running && !online() && UB.readDirect(location.hash)) location.reload(); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) document.title = 'Última Brasa';
   });
-  // Convite aberto numa aba onde o jogo já estava.
-  addEventListener('hashchange', () => { if (!running && !online() && UB.readDirect(location.hash)) location.reload(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && running) togglePause(); });
 
   // ---- Interface ----
