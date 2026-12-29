@@ -15,13 +15,49 @@
 
   // O Metered manda os endereços de STUN e TURN na saudação, já com senha própria da chave.
   function readServers(list) {
-    if (!Array.isArray(list)) return STUN;
+    if (!Array.isArray(list)) return localServers();
     const ok = list.slice(0, 8).filter((s) => s && [].concat(s.urls || []).length && [].concat(s.urls).every((u) => /^(stun|turn)s?:/.test(u)));
     return ok.length ? ok : STUN;
   }
+  // Lista opcional colada em chave.js, do jeito que o painel do Metered mostra.
+  const localServers = () => (typeof iceServers !== 'undefined' && Array.isArray(iceServers) ? readServers(iceServers) : STUN);
   const onlyStun = (list) => {
     const stun = list.filter((s) => [].concat(s.urls).every((u) => /^stuns?:/.test(u)));
     return stun.length ? stun : STUN;
+  };
+
+  // Os códigos viajam por aplicativos de mensagem, que mexem em símbolos como ~ e *.
+  const wrap = (code) => btoa(code).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  UB.readDirect = (text) => {
+    const found = String(text || '').match(/VUI[\w-]{60,}/);
+    try { return found ? atob(found[0].replace(/-/g, '+').replace(/_/g, '/')) : null; } catch { return null; }
+  };
+
+  // Convite direto, sem servidor de salas: o link leva a oferta e o amigo devolve um código de resposta.
+  // on: os mesmos avisos de Room, mais invite(código) para quem convida e reply(código) para quem entra.
+  UB.DirectRoom = class {
+    constructor(offer, on) {
+      this.on = on;
+      const link = (this.link = new UB.Link({ ...on, open: () => { clearTimeout(this.timer); on.open(link); } }, offer ? onlyStun(localServers()) : localServers()));
+      (offer ? link.accept(offer) : link.invite()).then(
+        (code) => { if (link.state !== 'closed') (offer ? on.reply : on.invite)(wrap(code)); },
+        (error) => { if (link.state !== 'closed') this.fail(error.message); },
+      );
+    }
+    async finish(text) {
+      const code = UB.readDirect(text);
+      if (!code) throw new Error('Isto não parece a resposta do seu amigo. Copie o código inteiro.');
+      await this.link.finish(code);
+      this.timer = setTimeout(() => this.fail('As redes de vocês não deixaram a conexão direta passar. Tentem outra rede, como a do celular.'), 30000);
+    }
+    fail(text) {
+      this.cancel();
+      this.on.fail(text);
+    }
+    cancel() {
+      clearTimeout(this.timer);
+      if (this.link.state !== 'open') this.link.close();
+    }
   };
 
   UB.Room = class {
