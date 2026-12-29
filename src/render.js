@@ -18,13 +18,9 @@
     for (let i = 0; i < 6; i++) g.lineTo(x + Math.cos((i + 0.5) * TAU / 6) * r, y + Math.sin((i + 0.5) * TAU / 6) * r);
     g.closePath();
   }
-  function starPath(g, x, y, r) {
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const k = i % 2 ? r * 0.48 : r;
-      g.lineTo(x + Math.cos((i * Math.PI) / 5 - Math.PI / 2) * k, y + Math.sin((i * Math.PI) / 5 - Math.PI / 2) * k);
-    }
-    g.closePath();
+  function mix(a, b, k) {
+    const part = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+    return '#' + [0, 1, 2].map((i) => Math.round(part(a, i) * (1 - k) + part(b, i) * k).toString(16).padStart(2, '0')).join('');
   }
 
   UB.Renderer = class {
@@ -35,7 +31,6 @@
       this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const random = UB.rng(77);
       this.snow = Array.from({ length: 70 }, () => ({ x: random(), y: random(), v: 0.03 + random() * 0.05, r: 1 + random() * 1.8 }));
-      this.stars = [];
     }
 
     setBoard(board, me = 0) {
@@ -68,7 +63,9 @@
       this.view = base;
       this.size = [2, 2];
       const pts = [];
-      for (const s of [...b.slots, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 2 : 0.85]) pts.push(this.P(s.x, s.y, y));
+      // Palanques são largos: contam pelas bordas.
+    const edges = b.heroes.flatMap((s) => [-0.85, 0.85].flatMap((o) => [{ x: s.x + o, y: s.y }, { x: s.x, y: s.y + o }]));
+    for (const s of [...b.slots, ...edges, ...b.heroes, ...b.lanes.flatMap((l) => l.points)]) for (const y of [-0.1, b.heroes.includes(s) ? 2 : 0.85]) pts.push(this.P(s.x, s.y, y));
       const [x0, x1, y0, y1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
       const tall = this.turn > 0;
       const pad = { top: (tall ? 158 : 60) * ratio, bottom: (tall ? 176 : 96) * ratio, left: (tall ? 14 : 24) * ratio, right: (tall ? 14 : w / ratio > 760 ? 222 : 24) * ratio }; // à direita fica o painel da carta
@@ -210,10 +207,17 @@
       e.clear('still');
       e.target('still');
       for (const s of b.slots) {
-        const c = b.players > 1 ? OWNER[s.owner] : T.tile[0];
-        e.add('hex', T.tile[1], [s.x, TILE_TOP / 2 - 0.05, s.y], [1.1, TILE_TOP + 0.02, 1.1], null, 0, 0.1);
-        e.add('hex', c, [s.x, TILE_TOP - 0.035, s.y], [1.06, 0.05, 1.06], null, b.players > 1 ? 0.05 : 0, 0.2);
-        e.add('hex', T.tile[0], [s.x, TILE_TOP - 0.02, s.y], [0.92, 0.05, 0.92], null, 0, 0.12);
+        // O terreno inteiro leva a cor do dono: verde de um lado, rosa do outro.
+        const duo = b.players > 1;
+        const [top, side] = duo ? [mix(T.tile[0], OWNER[s.owner], 0.5), mix(T.tile[1], OWNER[s.owner], 0.35)] : T.tile;
+        e.add('hex', mix(side, INK, 0.25), [s.x, TILE_TOP / 2 - 0.05, s.y], [1.16, TILE_TOP + 0.02, 1.16], null, 0, 0.1);
+        e.add('hex', side, [s.x, TILE_TOP - 0.035, s.y], [1.12, 0.05, 1.12], null, 0, 0.2);
+        e.add('hex', top, [s.x, TILE_TOP - 0.02, s.y], [0.96, 0.05, 0.96], null, 0, 0.12);
+      }
+      // Cerquinha na divisa dos dois lados.
+      if (b.players > 1) for (const s of b.slots) for (const o of b.slots) {
+        if (s.owner !== 0 || o.owner !== 1 || Math.hypot(s.x - o.x, s.y - o.y) > 1.05) continue;
+        e.add('box', '#fff4dc', [(s.x + o.x) / 2, TILE_TOP + 0.07, (s.y + o.y) / 2], [0.09, 0.2, 0.6], [0, -Math.atan2(o.y - s.y, o.x - s.x), 0], 0.15, 0.3);
       }
       // Portais das duas entradas, com a cor de quem defende aquele lado.
       b.lanes.forEach((lane, i) => {
@@ -241,13 +245,13 @@
       for (let i = 0; i < 1400 && props.length < 34; i++) {
         const spot = { x: b.minX - 5 + random() * (b.maxX - b.minX + 10), y: b.minY - 5 + random() * (b.maxY - b.minY + 9) };
         // Na frente do tabuleiro sobra mais espaço, para nada tampar as cartas.
-        if (busy.some((o) => Math.hypot(o.x - spot.x, (o.y - spot.y) * (o.y < spot.y ? 0.55 : 1)) < 1.15)) continue;
+        if (busy.some((o) => Math.hypot(o.x - spot.x, (o.y - spot.y) * (o.y < spot.y ? 0.55 : 1)) < 1.6)) continue;
         if (props.some((o) => Math.hypot(o.x - spot.x, o.y - spot.y) < 1.05)) continue;
         props.push({ ...spot, name: T.props[Math.floor(random() * T.props.length)] });
       }
       for (const o of props) e.group([o.x, 0, o.y], [0, (random() - 0.5) * 0.9, 0], 0.85 + random() * 0.5, () => UB.model.prop(e, o.name));
       // Bandeirinhas de arraial atrás do campo.
-      const y = b.minY - 1.6;
+      const y = b.minY - 3.1;
       for (let x = b.minX; x < b.maxX - 1; x += 4) {
         e.add('cyl', '#7a4a32', [x, 0.8, y], [0.1, 1.6, 0.1]);
         for (let i = 1; i < 9; i++) {
@@ -269,7 +273,6 @@
         canvas.width = e.canvas.width = w;
         canvas.height = e.canvas.height = h;
         this.fit(w, h, ratio);
-        this.stars = [];
       }
       if (!this.built) this.build();
       const t = ui.clock;
@@ -310,13 +313,6 @@
       });
 
       // ---- Camada 2D ----
-      sim.units.forEach((u, i) => {
-        if (!u || (ui.drag && ui.drag.slot === i)) return;
-        const q = this.board.slots[i];
-        const p = this.P(q.x + Math.sin(this.turn) * 0.34, q.y + Math.cos(this.turn) * 0.34, TILE_TOP);
-        const strip = this.strip(u.level);
-        g.drawImage(strip, p.x - strip.width / 2, p.y - strip.height / 2);
-      });
       for (const m of sim.enemies) this.bar(m);
       for (const x of this.effects) this.effect2d(x, x.age / x.life);
       if (this.board.theme !== 'mata') {
@@ -327,26 +323,6 @@
           g.fill();
         }
       }
-    }
-
-    // Fileira de estrelas do nível, desenhada uma vez por tamanho.
-    strip(level) {
-      if (this.stars[level]) return this.stars[level];
-      const r = this.S * 0.095;
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(r * (level * 1.75 + 1.4));
-      c.height = Math.ceil(r * 3);
-      const g = c.getContext('2d');
-      g.lineJoin = 'round';
-      for (let i = 0; i < level; i++) {
-        starPath(g, r * (1.5 + i * 1.75), r * 1.5, r);
-        g.lineWidth = r * 0.8;
-        g.strokeStyle = INK;
-        g.stroke();
-        g.fillStyle = level >= 5 ? '#ff7a5a' : level >= 3 ? '#ffe04a' : '#ffffff';
-        g.fill();
-      }
-      return (this.stars[level] = c);
     }
 
     ringAt(x, y, r, color, alpha, up = TILE_TOP + 0.03, thick = 1) {
@@ -370,7 +346,7 @@
       };
       if (ui.info && ui.info.slot !== undefined && ui.info.slot !== active) plate(ui.info.slot, '#7fdcff', 0.5);
       this.board.slots.forEach((s, i) => {
-        if (active !== null && sim.canMerge(this.me, active, i)) plate(i, '#ffe04a', 0.6 + Math.sin(t * 6) * 0.15);
+        if (active !== null && sim.canMerge(this.me, active, i)) plate(i, '#ffffff', 0.7 + Math.sin(t * 6) * 0.15);
         else if (i === active || i === ui.hover) plate(i, sim.canUse(this.me, i) ? '#ffffff' : '#ff5a4a', 0.45);
       });
       for (const o of ui.waiting) plate(o.slot, UB.CARDS[o.card].color, 0.5 + Math.sin(t * 12) * 0.2);
@@ -398,8 +374,11 @@
       const e = this.engine;
       const s = this.board.slots[i];
       const a = this.attacks[i];
-      const color = UB.CARDS[u.type].color;
-      if (u.level >= 3) this.ringAt(s.x, s.y, 0.42 + Math.sin(t * 4) * 0.015, u.level >= 5 ? '#ff6b4a' : '#ffe04a', 0.9, TILE_TOP + 0.03, 0.6);
+      // A base diz o nível: cinza, verde, azul, roxo, vermelho e amarelo.
+      const { color } = UB.LEVELS[u.level];
+      e.add('cyl', '#2a1830', [s.x, TILE_TOP + 0.01, s.y], [0.93, 0.05, 0.93]);
+      e.add('cyl', color, [s.x, TILE_TOP + 0.03, s.y], [0.85, 0.06, 0.85], null, u.level > 1 ? 0.45 : 0.1);
+      if (u.level > 1) this.ringAt(s.x, s.y, 0.47 + Math.sin(t * 3 + i) * 0.015, color, 0.55, TILE_TOP + 0.07, 0.8);
       const k = Math.min(1, this.born[i].age / 0.45);
       const land = k < 1 ? Math.sin(k * Math.PI * 3) * (1 - k) * 0.25 : 0;
       const pop = k < 1 && u.level > 1 ? 0.3 + 0.7 * k + Math.sin(k * Math.PI) * 0.4 : 1;
@@ -411,7 +390,7 @@
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
       yaw = Math.max(-1.1, Math.min(1.1, yaw)) * Math.min(1, a * 2.5);
       e.group([s.x + Math.sin(this.aims[i]) * reach, TILE_TOP + drop, s.y + Math.cos(this.aims[i]) * reach], [0, this.turn + yaw + (k < 1 && u.level > 1 ? (1 - k) * 7 : 0), 0], [size * (1 + land), size * (1 - land), size * (1 + land)], () => UB.model.unit(e, u.type, t + i * 1.3, a));
-      if (u.level >= 4) for (let n = 0; n < 3; n++) {
+      if (u.level >= 5) for (let n = 0; n < 3; n++) {
         const w = t * 1.8 + n * TAU / 3;
         e.add('orb', color, [s.x + Math.cos(w) * 0.45, 0.4 + Math.sin(t * 3 + n) * 0.12, s.y + Math.sin(w) * 0.45], [0.06, 0.06, 0.06], null, 1);
       }

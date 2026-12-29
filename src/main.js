@@ -5,7 +5,7 @@
   const STEP = 1 / 60;
   const canvas = $('tela');
   const ui = { clock: 0, hover: null, selected: null, drag: null, waiting: [], ping: false, info: null };
-  const choice = { deck: ['pipoca', 'aroeira', 'bumba', 'zabumba', 'quitanda'], hero: 'brasa', mode: 'coop' };
+  const choice = { deck: UB.STARTER.deck.slice(), hero: UB.STARTER.hero, mode: 'coop' };
   let renderer;
   try {
     renderer = new UB.Renderer($('cena'), canvas);
@@ -82,7 +82,7 @@
   }
   async function finish(won) {
     const ended = sim;
-    const lenha = UB.progress.reward(sim.wave, won);
+    const loot = UB.progress.reward({ wave: sim.wave, won, time: sim.time });
     if (won) {
       notice('Vitória!');
       renderer.celebrate();
@@ -91,13 +91,14 @@
       ? `Vocês venceram os ${UB.WAVES.length} rounds com ${sim.lives} de ${UB.RULES.lives} chamas.`
       : `Vocês chegaram ao round ${sim.wave} e derrotaram ${sim.kills} criaturas.`;
     if (sim.players.length < 2) text = text.replace('Vocês venceram', 'Você venceu').replace('Vocês chegaram', 'Você chegou').replace('derrotaram', 'derrotou');
-    text += ` Ganhou ${lenha} de lenha para melhorar cartas e heróis.`;
+    const minutes = Math.floor(sim.time / 60);
+    text += ` Tempo: ${minutes}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`;
     if (playing()) {
       link.playing = false;
       if (link.relayed) text += ` A conexão usou ${Math.round((await link.route()).bytes / 1024)} KB do servidor de repasse até agora.`;
     }
     // Deixa a última animação aparecer antes do painel.
-    setTimeout(() => { if (sim === ended) menu(won ? 'A brasa resistiu' : 'A fogueira se apagou', text); }, won ? 1900 : 1100);
+    setTimeout(() => { if (sim === ended) showLoot(won ? 'A brasa resistiu' : 'A fogueira se apagou', text, loot); }, won ? 1900 : 1100);
   }
 
   // ---- Sala com o amigo ----
@@ -231,8 +232,8 @@
   function loadChoice() {
     try {
       const saved = JSON.parse(localStorage.getItem('ultima-brasa-escolha')) || {};
-      if (UB.HEROES[saved.hero]) choice.hero = saved.hero;
-      if (Array.isArray(saved.deck) && saved.deck.length === 5 && new Set(saved.deck).size === 5 && saved.deck.every((id) => UB.CARDS[id])) choice.deck = saved.deck;
+      if (UB.HEROES[saved.hero] && UB.progress.owned(saved.hero)) choice.hero = saved.hero;
+      if (Array.isArray(saved.deck) && saved.deck.length === 5 && new Set(saved.deck).size === 5 && saved.deck.every((id) => UB.CARDS[id] && UB.progress.owned(id))) choice.deck = saved.deck;
     } catch { /* usa o baralho inicial */ }
   }
   function statBars(id) {
@@ -242,19 +243,58 @@
       : def.haste ? [['Aceleração', 0.8], ['Alcance', def.aura / 3.7]] : [['Renda', 0.8]];
     return rows.map(([label, v]) => `<span>${label}</span><i style="--v:${Math.round(Math.max(0.1, Math.min(1, v)) * 100)}%"></i>`).join('');
   }
+  // Carta da coleção: clicar escolhe; o botão gasta as cópias e sobe o nível.
   function cardNode(id, def, selected, body, onPick, refresh) {
-    const node = el('div', 'carta' + (selected ? ' escolhida' : ''));
+    const { progress } = UB;
+    const owned = progress.owned(id);
+    const rarity = UB.rarityOf(id);
+    const node = el('div', 'carta' + (selected ? ' escolhida' : '') + (owned ? '' : ' presa'));
     node.style.setProperty('--cor', def.color);
+    node.style.setProperty('--raro', rarity.color);
     const pick = el('button', 'marcar', `<span class="retrato"><canvas></canvas></span>${def.tag ? `<span class="classe">${def.tag}</span>` : ''}
-      <span class="nivel">Nv ${UB.progress.level(id)}</span><b>${def.name}</b><small class="titulo">${def.title}</small>${body}`);
+      <span class="nivel">${owned ? `Nv ${progress.level(id)}` : 'Falta achar'}</span><span class="raridade">${rarity.name}</span><b>${def.name}</b><small class="titulo">${def.title}</small>${body}`);
     pick.setAttribute('aria-pressed', selected);
+    pick.disabled = !owned;
     pick.onclick = onPick;
     UB.portrait(pick.querySelector('canvas'), id);
-    const cost = UB.progress.cost(id);
-    const up = button(cost === null ? 'Nível máximo' : `Melhorar: ${cost} lenha`, 'melhorar', () => { if (UB.progress.upgrade(id)) refresh(); });
-    up.disabled = cost === null || UB.progress.lenha < cost;
-    node.append(pick, up);
+    node.append(pick);
+    if (!owned) return node;
+    const need = progress.need(id);
+    const have = progress.copies(id);
+    const up = button(need === null ? 'Nível máximo' : progress.ready(id) ? `Subir de nível (${need})` : `${have} de ${need} cópias`, 'melhorar', () => {
+      if (!progress.upgrade(id)) return;
+      UB.audio.unlock();
+      UB.audio.play({ type: 'merge', level: 3 });
+      refresh();
+    });
+    up.disabled = !progress.ready(id);
+    up.style.setProperty('--v', `${need === null ? 100 : Math.min(100, Math.round((100 * have) / need))}%`);
+    node.append(up);
     return node;
+  }
+  const byRarity = (ids, defs) => ids.slice().sort((a, b) => UB.progress.owned(b) - UB.progress.owned(a) || UB.RARITY_IDS.indexOf(defs[a].rarity) - UB.RARITY_IDS.indexOf(defs[b].rarity));
+
+  // Recompensa da partida: de onde veio e o que saiu.
+  function showLoot(title, text, loot) {
+    running = false;
+    const panel = $('painel');
+    panel.className = 'premio';
+    panel.hidden = false;
+    const sum = el('div', 'soma', loot.parts.map(([label, n]) => `<span>${label} <b>+${n}</b></span>`).join('') + `<span class="total">${loot.total} cartas</span>`);
+    const list = el('div', 'achados');
+    loot.items.forEach((o, i) => {
+      const def = UB.CARDS[o.id] || UB.HEROES[o.id];
+      const rarity = UB.rarityOf(o.id);
+      const ready = UB.progress.ready(o.id);
+      const node = el('div', 'achado', `<span class="retrato"><canvas></canvas></span><em>x${o.count}</em>${o.fresh ? '<strong>Nova!</strong>' : ''}<b>${def.name}</b><small>${rarity.name}${UB.HEROES[o.id] ? ' · Herói' : ''}</small>${ready ? '<small class="pode">Pode subir de nível</small>' : ''}`);
+      node.style.setProperty('--cor', def.color);
+      node.style.setProperty('--raro', rarity.color);
+      node.style.animationDelay = `${i * 70}ms`;
+      UB.portrait(node.querySelector('canvas'), o.id);
+      list.append(node);
+    });
+    panel.replaceChildren(el('h1', '', title), el('p', '', text), sum, list, button('Ver minha coleção', 'principal', () => menu(...HOME)));
+    panel.scrollTop = 0;
   }
 
   function menu(title, text) {
@@ -266,31 +306,30 @@
       if (panel.hidden || panel.className) return;
       const scroll = panel.scrollTop;
       const best = UB.progress.best();
-      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa lenha', `<b>${UB.progress.lenha}</b> de lenha${best ? ` <small>Recorde: round ${best}</small>` : ''}`));
-      const options = (list, key) => {
-        const box = el('div', 'opcoes');
-        list.forEach(([value, label]) => {
-          const b = button(label, 'escolha', () => { choice[key] = value; build(); });
-          b.setAttribute('aria-pressed', choice[key] === value);
-          box.append(b);
-        });
-        return box;
-      };
-      panel.append(options([['coop', 'COOP'], ['solo', 'Sozinho']], 'mode'));      const heroes = el('div', 'cartas');
-      for (const id of UB.HERO_IDS) {
+      const total = UB.CARD_IDS.length + UB.HERO_IDS.length;
+      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa resumo', `<b>${UB.progress.count()}/${total}</b> na coleção${best ? ` <small>Recorde: round ${best}</small>` : ''}`));
+      const options = el('div', 'opcoes');
+      for (const [value, label] of [['coop', 'COOP'], ['solo', 'Sozinho']]) {
+        const b = button(label, 'escolha', () => { choice.mode = value; build(); });
+        b.setAttribute('aria-pressed', choice.mode === value);
+        options.append(b);
+      }
+      panel.append(options);
+      const heroes = el('div', 'cartas');
+      for (const id of byRarity(UB.HERO_IDS, UB.HEROES)) {
         const def = UB.HEROES[id];
         heroes.append(cardNode(id, def, choice.hero === id, `<span class="traco">${def.passive}</span>`, () => { choice.hero = id; build(); }, build));
       }
       panel.append(el('h2', '', 'Herói <small>fica no palanque e ajuda as cartas do baralho</small>'), heroes);
       const cards = el('div', 'cartas');
-      for (const id of UB.CARD_IDS) {
+      for (const id of byRarity(UB.CARD_IDS, UB.CARDS)) {
         const def = UB.CARDS[id];
         cards.append(cardNode(id, def, choice.deck.includes(id), `<span class="traco">${def.trait}</span><span class="barras">${statBars(id)}</span>`, () => {
           choice.deck = choice.deck.includes(id) ? choice.deck.filter((d) => d !== id) : [...choice.deck, id];
           build();
         }, build));
       }
-      panel.append(el('h2', '', `Baralho <small>${choice.deck.length} de 5 cartas</small>`), cards);
+      panel.append(el('h2', '', `Baralho <small>${choice.deck.length} de 5 cartas. Cópias ganhas nas partidas sobem o nível.</small>`), cards);
 
       const start = button('Jogar', 'principal', play);
       if (choice.mode === 'coop' && invited && !online()) start.textContent = `Entrar na sala ${invited}`;
@@ -307,8 +346,9 @@
           const code = UB.cleanCode(form.elements[0].value);
           if (code && choice.deck.length === 5) { UB.audio.unlock(); openRoom(code); } else form.elements[0].select();
         };
-        panel.querySelector('.opcoes').append(form);
-      }      panel.scrollTop = scroll;
+        options.append(form);
+      }
+      panel.scrollTop = scroll;
     };
     build();
   }
@@ -496,7 +536,9 @@
       cardKey = key;
       UB.portrait($('ficha').querySelector('canvas'), id);
       $('ficha').style.setProperty('--cor', def.color);
-      $('ficha').querySelector('.estrelas').textContent = unit ? '★'.repeat(unit.level) : 'Herói';
+      const grade = unit && UB.LEVELS[unit.level];
+      $('ficha').style.setProperty('--nivel', grade ? grade.color : '#fff4dc');
+      $('ficha').querySelector('.grau').textContent = unit ? `${grade.name} ${unit.level}/${UB.RULES.maxLevel}` : 'Herói';
       $('ficha').querySelector('.classe').textContent = unit ? def.tag : 'Passivo';
     }
     const level = sim.players[owner].levels[id] || 1;

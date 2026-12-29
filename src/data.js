@@ -16,44 +16,65 @@
     hpBase: 180,
     hpGrowth: 1.08,
     coopHp: 1.38,
-    soloHp: 0.68,
+    soloHp: 0.66,
     gift: 20,
     coinGrowth: 0.06, // brasas a mais por round
-    bossHp: 0.7,
+    bossHp: 0.65,
     speed: 0.8,
     hasteCap: 1.1,
     waveBonus: 18,
     waveBonusStep: 6,
     cardMaxLevel: 10,
-    cardLevelPower: 0.07,
-    heroLevelPower: 0.1,
+    cardLevelPower: 0.05,
+    heroLevelPower: 0.08,
   };
+
+  // Cor de cada nível em campo, do 1 ao 6.
+  UB.LEVELS = [null, { name: 'Cinza', color: '#aeb4c4' }, { name: 'Verde', color: '#3fcf5c' }, { name: 'Azul', color: '#2f8dff' }, { name: 'Roxo', color: '#a94bff' }, { name: 'Vermelho', color: '#ff3b30' }, { name: 'Amarelo', color: '#ffd400' }];
+
+  // ---- Coleção ----
+  // odds: chance de sair no sorteio. copies: cópias para ir do nível 1 ao 2.
+  UB.RARITIES = {
+    comum: { name: 'Comum', color: '#aeb4c4', odds: 56, copies: 5 },
+    incomum: { name: 'Incomum', color: '#53c86a', odds: 25, copies: 4 },
+    raro: { name: 'Rara', color: '#4a9dff', odds: 12, copies: 3 },
+    epico: { name: 'Épica', color: '#b765ff', odds: 5.5, copies: 2 },
+    lendario: { name: 'Lendária', color: '#ff9d2e', odds: 1.5, copies: 1 },
+  };
+  UB.RARITY_IDS = Object.keys(UB.RARITIES);
+  // Quanto o preço em cópias cresce do nível 1 ao 10.
+  UB.COPY_STEPS = [1, 2, 3.5, 6, 9, 13, 18, 24, 32];
+  UB.STARTER = { deck: ['pipoca', 'bumba', 'tatu', 'melado', 'quitanda'], hero: 'brasa' };
+  // Cartas ganhas no fim da partida. speed: [minutos, cartas a mais], do mais rápido ao mais lento.
+  UB.LOOT = { base: 3, everyRounds: 3, win: 8, speed: [[15, 9], [17, 6], [19, 3]] };
 
   // O herói é sempre passivo: fica no palanque e ajuda as cartas do baralho.
   // help vale só para as classes em tags (ou para todas, sem tags); coins e slow valem para a partida.
   UB.HEROES = {
-    brasa: { name: 'Dona Brasa', title: 'Guardiã do Fogo', color: '#ff7a35', passive: 'Cartas de Ataque e de Área causam mais dano', help: { tags: ['Ataque', 'Área'], damage: 0.24 } },
-    fole: { name: 'Mestre Fole', title: 'Sanfoneiro', color: '#35b38a', passive: 'Todas as cartas recarregam mais rápido', help: { haste: 0.15 } },
-    capivara: { name: 'Comadre Capi', title: 'Dona do Caldeirão', color: '#d98a4a', passive: 'Cartas de Renda cavam muito mais rápido e inimigos rendem mais brasas', help: { tags: ['Renda'], haste: 0.5 }, coins: 0.16 },
-    guara: { name: 'Guará', title: 'Vigia da Mata', color: '#d9562f', passive: 'Cartas de Controle e Armadilha recarregam mais rápido e inimigos andam mais devagar', help: { tags: ['Controle', 'Armadilha'], haste: 0.3 }, slow: 0.08 },
-  };  UB.HERO_IDS = Object.keys(UB.HEROES);
+    brasa: { rarity: 'comum', name: 'Dona Brasa', title: 'Guardiã do Fogo', color: '#ff7a35', passive: 'Cartas de Ataque e de Área causam mais dano', help: { tags: ['Ataque', 'Área'], damage: 0.4 } },
+    fole: { rarity: 'incomum', name: 'Mestre Fole', title: 'Sanfoneiro', color: '#35b38a', passive: 'Todas as cartas recarregam mais rápido', help: { haste: 0.15 } },
+    capivara: { rarity: 'raro', name: 'Comadre Capi', title: 'Dona do Caldeirão', color: '#d98a4a', passive: 'Cartas de Renda cavam muito mais rápido e inimigos rendem mais brasas', help: { tags: ['Renda'], haste: 0.5 }, coins: 0.16 },
+    guara: { rarity: 'epico', name: 'Guará', title: 'Vigia da Mata', color: '#d9562f', passive: 'Cartas de Controle e Armadilha recarregam mais rápido e inimigos andam mais devagar', help: { tags: ['Controle', 'Armadilha'], haste: 0.3 }, slow: 0.08 },
+    aurora: { rarity: 'lendario', name: 'Rainha Aurora', title: 'Estrela do Arraial', color: '#c86bff', passive: 'Todas as cartas causam mais dano e recarregam mais rápido', help: { damage: 0.18, haste: 0.13 } },
+  };
+  UB.HERO_IDS = Object.keys(UB.HEROES);
 
   // tag: classe mostrada na carta. trait: a particularidade de cada carta.
   UB.CARDS = {
-    pipoca: { name: 'Pipoca', title: 'o Rojão', tag: 'Ataque', trait: 'Ataque mais rápido de todos', color: '#ffb22e', damage: 17, interval: 0.5, range: 2.3, target: 'first' },
-    aroeira: { name: 'Aroeira', title: 'a Arqueira', tag: 'Ataque', trait: 'Maior alcance, ignora armadura', color: '#2fb59a', damage: 36, interval: 1.7, range: 3.7, target: 'strongest', pierce: true },
-    palmo: { name: 'Sete-Palmos', title: 'o Ninja', tag: 'Ataque', trait: 'Adaga gigante: dano enorme e crítico', color: '#5a59c9', damage: 74, interval: 2.1, range: 1.7, target: 'strongest', pierce: true, crit: 0.25, critPower: 2.5 },
-    bumba: { name: 'Bumbá', title: 'o Boi Valente', tag: 'Ataque', trait: 'Só pancada: o ataque básico mais forte', color: '#c23b4e', damage: 41, interval: 0.95, range: 1.8, target: 'first' },
-    tatu: { name: 'Tatu Busca-Pé', title: 'o Fogueteiro', tag: 'Armadilha', trait: 'Deixa bombinhas na trilha', color: '#8f7bd6', damage: 82, interval: 2, range: 2.3, trap: 0.85, trapLimit: 3, trapLife: 14 },
-    fornalha: { name: 'Fornalha', title: 'a Ferreira', tag: 'Área', trait: 'Martelada em área que racha armaduras', color: '#e2553d', damage: 29, interval: 1.5, range: 2.0, target: 'first', splash: 0.95, crack: 0.6, crackTime: 3 },
-    candeeiro: { name: 'Candeeiro', title: 'o Encantado', tag: 'Área', trait: 'Fogo que queima e ignora armadura', color: '#ff7f3f', damage: 8, interval: 1.2, range: 2.3, target: 'unburnt', splash: 0.55, burn: 13, burnTime: 3 },
-    jatoba: { name: 'Jatobá', title: 'o Brotinho', tag: 'Ataque', trait: 'Cresce: mais forte a cada round em campo', color: '#5fae3c', damage: 34, interval: 1.2, range: 2.0, target: 'first', growth: 0.15, growthWaves: 6 },
-    trovoada: { name: 'Trovoada', title: 'a Empinadora', tag: 'Área', trait: 'Raio que salta entre inimigos', color: '#3fa9f5', damage: 26, interval: 1.15, range: 2.4, target: 'first', jumps: 2, jumpRange: 1.5, jumpFalloff: 0.8 },
-    melado: { name: 'Melado', title: 'o Apicultor', tag: 'Controle', trait: 'Mel que deixa todos lentos', color: '#f2c230', damage: 22, interval: 1.1, range: 2.1, target: 'fastest', splash: 0.8, slow: 0.26, slowPerLevel: 0.05, slowTime: 1.8 },
-    picole: { name: 'Picolé', title: 'a Sorveteira', tag: 'Controle', trait: 'Congela o alvo por um instante', color: '#6fd8ea', damage: 50, interval: 1.6, range: 2.3, target: 'unstunned', stun: 0.8, stunPerLevel: 0.15, stunGuard: 1.6 },
-    cordel: { name: 'Cordel', title: 'a Contadora', tag: 'Apoio', trait: 'Marca o alvo: ele sofre mais dano', color: '#c25b9b', damage: 14, interval: 1.3, range: 3.0, target: 'strongest', mark: 0.25, markPerLevel: 0.05, markTime: 3 },
-    zabumba: { name: 'Zabumba', title: 'o Batuqueiro', tag: 'Apoio', trait: 'Acelera o ataque dos vizinhos', color: '#a868e8', aura: 1.9, haste: 0.4, hastePerLevel: 0.15 },
-    quitanda: { name: 'Cavuca', title: 'a Garimpeira', tag: 'Renda', trait: 'Cava o chão e acha brasas', color: '#ee6f9e', income: 4, interval: 7.5 },
+    pipoca: { rarity: 'comum', name: 'Pipoca', title: 'o Rojão', tag: 'Ataque', trait: 'Ataque mais rápido de todos', color: '#ffb22e', damage: 17, interval: 0.5, range: 2.3, target: 'first' },
+    aroeira: { rarity: 'incomum', name: 'Aroeira', title: 'a Arqueira', tag: 'Ataque', trait: 'Maior alcance, ignora armadura', color: '#2fb59a', damage: 36, interval: 1.7, range: 3.7, target: 'strongest', pierce: true },
+    palmo: { rarity: 'lendario', name: 'Sete-Palmos', title: 'o Ninja', tag: 'Ataque', trait: 'Adaga gigante: dano enorme e crítico', color: '#5a59c9', damage: 104, interval: 2.1, range: 1.7, target: 'strongest', pierce: true, crit: 0.25, critPower: 2.5 },
+    bumba: { rarity: 'comum', name: 'Bumbá', title: 'o Boi Valente', tag: 'Ataque', trait: 'Só pancada: o ataque básico mais forte', color: '#c23b4e', damage: 41, interval: 0.95, range: 1.8, target: 'first' },
+    tatu: { rarity: 'comum', name: 'Tatu Busca-Pé', title: 'o Fogueteiro', tag: 'Armadilha', trait: 'Deixa bombinhas na trilha', color: '#8f7bd6', damage: 82, interval: 2, range: 2.3, trap: 0.85, trapLimit: 3, trapLife: 14 },
+    fornalha: { rarity: 'incomum', name: 'Fornalha', title: 'a Ferreira', tag: 'Área', trait: 'Martelada em área que racha armaduras', color: '#e2553d', damage: 29, interval: 1.5, range: 2.0, target: 'first', splash: 0.95, crack: 0.6, crackTime: 3 },
+    candeeiro: { rarity: 'raro', name: 'Candeeiro', title: 'o Encantado', tag: 'Área', trait: 'Fogo que queima e ignora armadura', color: '#ff7f3f', damage: 8, interval: 1.2, range: 2.3, target: 'unburnt', splash: 0.55, burn: 13, burnTime: 3 },
+    jatoba: { rarity: 'epico', name: 'Jatobá', title: 'o Brotinho', tag: 'Ataque', trait: 'Cresce: mais forte a cada round em campo', color: '#5fae3c', damage: 34, interval: 1.2, range: 2.0, target: 'first', growth: 0.15, growthWaves: 6 },
+    trovoada: { rarity: 'epico', name: 'Trovoada', title: 'a Empinadora', tag: 'Área', trait: 'Raio que salta entre inimigos', color: '#3fa9f5', damage: 26, interval: 1.15, range: 2.4, target: 'first', jumps: 2, jumpRange: 1.5, jumpFalloff: 0.8 },
+    melado: { rarity: 'comum', name: 'Melado', title: 'o Apicultor', tag: 'Controle', trait: 'Mel que deixa todos lentos', color: '#f2c230', damage: 22, interval: 1.1, range: 2.1, target: 'fastest', splash: 0.8, slow: 0.26, slowPerLevel: 0.05, slowTime: 1.8 },
+    picole: { rarity: 'raro', name: 'Picolé', title: 'a Sorveteira', tag: 'Controle', trait: 'Congela o alvo por um instante', color: '#6fd8ea', damage: 50, interval: 1.6, range: 2.3, target: 'unstunned', stun: 0.8, stunPerLevel: 0.15, stunGuard: 1.6 },
+    cordel: { rarity: 'raro', name: 'Cordel', title: 'a Contadora', tag: 'Apoio', trait: 'Marca o alvo: ele sofre mais dano', color: '#c25b9b', damage: 14, interval: 1.3, range: 3.0, target: 'strongest', mark: 0.25, markPerLevel: 0.05, markTime: 3 },
+    zabumba: { rarity: 'incomum', name: 'Zabumba', title: 'o Batuqueiro', tag: 'Apoio', trait: 'Acelera o ataque dos vizinhos', color: '#a868e8', aura: 1.9, haste: 0.4, hastePerLevel: 0.15 },
+    quitanda: { rarity: 'comum', name: 'Cavuca', title: 'a Garimpeira', tag: 'Renda', trait: 'Cava o chão e acha brasas', color: '#ee6f9e', income: 4, interval: 7.5 },
   };
   UB.CARD_IDS = Object.keys(UB.CARDS);
 

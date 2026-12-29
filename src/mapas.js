@@ -8,7 +8,7 @@
   const ROWS = 9;
   UB.THEME_IDS = ['neve', 'lago', 'serra', 'mata'];
   // Quanto a velocidade acompanha a cobertura das casas: trilha mais defendida, inimigo mais rápido.
-  UB.PACE = 0.13;
+  UB.PACE = [0.26, 0.087];
   // Math.hypot e ** podem variar entre navegadores; raiz e produto dão sempre o mesmo bit.
   UB.len = (x, y) => Math.sqrt(x * x + y * y);
   UB.pow = (base, n) => { let v = 1; for (let i = 0; i < n; i++) v *= base; return v; };
@@ -63,8 +63,9 @@
   function attempt(random) {
     const int = (a, b) => a + Math.floor(random() * (b - a + 1));
     const cost = new Map(cells.map((k) => [k, int(1, 9)]));
-    const fire = id(int(2, 11), int(1, 7));
-    const meet = id(int(4, 9), int(2, 6));
+    // Fogueira no alto do centro: os palanques ficam atrás dela e cada metade do campo é de um jogador.
+    const fire = id(int(5, 9), int(0, 1));
+    const meet = id(int(5, 9), int(3, 6));
     if (far(fire, meet) < 2.6 || far(fire, meet) > 5.5) return null;
     const tail = tidy(route(meet, fire, cost, new Set()));
     if (tail.length < 4 || tail.length > 7) return null;
@@ -89,6 +90,7 @@
       if (!lanes[1 - i]) for (const n of [arms[1 - i], ...around(arms[1 - i])]) block.add(n);
       block.delete(arms[i]);
       const via = cells[int(0, cells.length - 1)];
+      if (i === (spot(via).x < COLS / 2 ? 1 : 0)) return null; // cada trilha passeia no seu lado
       if (block.has(via) || block.has(entries[i])) return null;
       const one = route(entries[i], via, cost, block);
       const two = one && route(via, arms[i], cost, block);
@@ -106,12 +108,12 @@
     // Palanques dos heróis: maiores que uma casa, então nada pode encostar neles.
     const trail = new Set([...tail, ...lanes[0], ...lanes[1]]);
     const near = [];
-    for (let r = -1; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
+    for (let r = -2; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
       const n = id(c, r);
       if (far(n, fire) > 3.6 || trail.has(n) || around(n).some((o) => trail.has(o))) continue;
       const f = spot(fire);
       // Atrás da fogueira é melhor: na frente, o herói tampa cartas.
-      near.push([n, far(n, fire) + (spot(n).y > f.y ? 1.7 : 0) + (inside(n) ? 0 : 0.4)]);
+      near.push([n, far(n, fire) + (spot(n).y > f.y ? 1.7 : 0) + (inside(n) ? 1.5 : 0)]);
     }
     let heroes = null;
     let least = Infinity;
@@ -120,31 +122,21 @@
     }
     if (!heroes) return null;
     const taken = new Set(heroes.flatMap((n) => [n, ...around(n)]));
-    // Casas ao longo das trilhas: cada um no seu lado, e as do final para os dois.
-    const parts = [new Set(lanes[0]), new Set(lanes[1]), new Set(tail)];
-    const lists = [[], [], []];
-    for (const n of cells) {
-      if (trail.has(n) || taken.has(n)) continue;
-      const touch = parts.map((p) => around(n).filter((o) => p.has(o)).length);
-      const sum = touch[0] + touch[1] + touch[2];
-      if (!sum) continue;
-      const side = touch[2] || (touch[0] && touch[1]) ? 2 : touch[0] ? 0 : 1;
-      lists[side].push({ n, touch, rank: sum + random() * 1.5 });
-    }
-    // Casas comuns demais passam para o jogador que já encosta nelas.
-    for (const o of lists[2].slice()) {
-      if (lists[2].length <= 7) break;
-      const side = o.touch[0] && !o.touch[1] ? 0 : o.touch[1] && !o.touch[0] ? 1 : -1;
-      if (side < 0) continue;
-      lists[2].splice(lists[2].indexOf(o), 1);
-      lists[side].push(o);
-    }
-    const each = Math.min(lists[0].length, lists[1].length, 18);
-    if (each < 13 || lists[2].length < 5) return null;
-    const best = (list, count) => list.sort((a, b) => b.rank - a.rank || a.n - b.n).slice(0, count);
-    const slots = [...best(lists[0], each).map((o) => [o.n, 0]), ...best(lists[1], each).map((o) => [o.n, 1]), ...best(lists[2], 8).map((o) => [o.n, -1])];
-    slots.sort((a, b) => a[0] - b[0]);
-    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, theme: UB.THEME_IDS[int(0, 3)] };
+    // Todo o terreno perto das trilhas vira casa, em áreas inteiras. A metade esquerda é de um, a direita do outro.
+    const path = [...trail];
+    const land = cells.filter((n) => !trail.has(n) && !taken.has(n)).map((n) => ({ n, ...spot(n), near: Math.min(...path.map((o) => far(n, o))) }))
+      .filter((o) => o.near < 2.4).sort((a, b) => a.x - b.x || a.y - b.y);
+    const half = land.length >> 1;
+    if (half < 30) return null;
+    // Se sobrar uma, sai a mais longe da trilha entre as da divisa.
+    if (land.length % 2) land.splice(half, 1);
+    const sides = [land.slice(0, half), land.slice(half)];
+    // Trilha de cada um quase toda no próprio lado, e os dois lados igualmente bons para defender.
+    const border = (sides[0][half - 1].x + sides[1][0].x) / 2;
+    if (lanes.some((l, i) => l.filter((n) => (spot(n).x < border) === (i === 0)).length < l.length * 0.8)) return null;
+    const value = sides.map((s) => s.reduce((sum, o) => sum + path.filter((n) => UB.len(spot(n).x - o.x, spot(n).y - o.y) <= 2.2).length, 0));
+    if (Math.min(...value) < Math.max(...value) * 0.88) return null;
+    const slots = sides.flatMap((s, i) => s.map((o) => [o.n, i])).sort((a, b) => a[0] - b[0]);    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, theme: UB.THEME_IDS[int(0, 3)] };
   }
 
   // Arredonda as curvas cortando os cantos.
@@ -178,14 +170,15 @@
 
   // Quanto de trilha uma casa alcança, em média: diz se o tabuleiro é fácil de defender.
   function coverage(slots, lanes) {
-    let sum = 0;
+    const reach = slots.map(() => 0);
     for (const l of lanes) {
       for (let d = 0; d < l.length; d += 0.25) {
         const p = l.at(d);
-        for (const s of slots) if (UB.len(p.x - s.x, p.y - s.y) <= 2.2) sum += 0.25;
+        slots.forEach((s, i) => { if (UB.len(p.x - s.x, p.y - s.y) <= 2.2) reach[i] += 0.25; });
       }
     }
-    return sum / slots.length;
+    // Só as melhores casas contam: são as que os jogadores usam.
+    return reach.sort((x, y) => y - x).slice(0, 36).reduce((x, y) => x + y, 0) / 36;
   }
 
   const boards = new Map();
@@ -200,7 +193,7 @@
     const cover = coverage(slots, lanes);
     const all = [...slots, ...lanes.flatMap((l) => l.points)];
     const board = {
-      seed, theme: plan.theme, paths: plan.paths, shared: plan.shared, cover, pace: UB.PACE * cover, slots, lanes, fire: spot(plan.fire), players,
+      seed, theme: plan.theme, paths: plan.paths, shared: plan.shared, cover, pace: UB.PACE[0] + UB.PACE[1] * cover, slots, lanes, fire: spot(plan.fire), players,
       heroes: plan.heroes.map(spot).slice(0, players),
       minX: Math.min(...all.map((p) => p.x)) - 0.5, maxX: Math.max(...all.map((p) => p.x)) + 0.5,
       minY: Math.min(...all.map((p) => p.y)), maxY: Math.max(...all.map((p) => p.y)),

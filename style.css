@@ -46,8 +46,9 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 }
 #aviso.visivel { opacity: 1; transform: none; }
 
-/* Baralho no canto de baixo, com as brasas logo acima. */
+/* Baralho no canto de baixo. As brasas ficam ao lado da fila, para não tampar o campo. */
 #mao { position: absolute; left: 12px; bottom: 18px; display: grid; justify-items: start; gap: 8px; pointer-events: none; }
+@media (min-width: 761px) { #mao { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 14px; } }
 #mao .placa, #fila > * { pointer-events: auto; }
 .brasas b { font-size: 24px; min-width: 52px; text-align: right; }
 #fila { display: flex; align-items: flex-end; gap: 6px; }
@@ -63,13 +64,13 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
   color: #fff; background: #2f9e63; border: 2.5px solid var(--tinta); border-radius: 999px;
 }
 .ficha.caro small { background: #c93a3a; }
-#dica { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); margin: 0; max-width: min(400px, 34vw); padding: 6px 14px; text-align: center; font-size: 13px; background: var(--creme); border: 3px solid var(--tinta); border-radius: 14px; pointer-events: none; }
+#dica { position: absolute; bottom: 16px; left: calc(50% + 70px); transform: translateX(-50%); margin: 0; max-width: min(400px, 34vw); padding: 6px 14px; text-align: center; font-size: 13px; background: var(--creme); border: 3px solid var(--tinta); border-radius: 14px; pointer-events: none; }
 
 /* Carta em que se clicou. */
 #ficha { position: absolute; top: 186px; right: 12px; width: 196px; overflow: hidden; background: var(--creme); border: 3px solid var(--tinta); border-radius: 18px; box-shadow: 0 4px 0 var(--tinta); pointer-events: none; }
 #ficha .foto { position: relative; background: linear-gradient(#ffffffa0, #ffffff10) var(--cor); border-bottom: 3px solid var(--tinta); }
 #ficha canvas { display: block; width: 120px; height: 120px; margin: 0 auto; }
-#ficha .estrelas { position: absolute; top: 6px; left: 8px; font-size: 16px; line-height: 1.2; color: var(--amarelo); -webkit-text-stroke: 4px var(--tinta); paint-order: stroke fill; }
+#ficha .grau { position: absolute; top: 6px; left: 6px; padding: 1px 8px; font-size: 13px; background: var(--nivel); border: 2.5px solid var(--tinta); border-radius: 999px; }
 #ficha .classe { position: absolute; right: 6px; bottom: 6px; padding: 1px 8px; font-size: 12px; background: var(--creme); border: 2px solid var(--tinta); border-radius: 999px; }
 #ficha .corpo { padding: 8px 12px 10px; }
 #ficha small, #ficha .corpo > b { display: block; line-height: 1.2; }
@@ -88,7 +89,7 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 #painel p { margin: 8px 0; max-width: 62ch; font-weight: 400; }
 #painel > .principal { position: sticky; bottom: 4px; z-index: 2; margin-top: 16px; font-size: 20px; padding: 10px 30px 14px; }
 #painel.curto > button { margin-top: 12px; }
-.lenha { position: sticky; top: 0; z-index: 2; color: var(--tinta); margin: 8px 0; }
+.resumo { color: var(--tinta); margin: 8px 0; }
 .opcoes { display: flex; flex-wrap: wrap; gap: 8px; width: min(100%, 1060px); }
 .escolha[aria-pressed="true"] { background: var(--amarelo); box-shadow: inset 0 -5px 0 #e0a51c, 0 3px 0 var(--tinta); }
 .cartas { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 12px; width: min(100%, 1060px); }
@@ -106,7 +107,28 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 .carta .nivel { position: absolute; top: 7px; right: 7px; padding: 1px 7px; font-size: 12px; color: #fff; background: #6a4fc0; border: 2px solid var(--tinta); border-radius: 999px; }
 .barras { display: grid; grid-template-columns: auto 1fr; gap: 2px 6px; align-items: center; padding: 3px 12px 0; font-size: 11px; text-align: left; }
 .barras i { height: 9px; border: 2px solid var(--tinta); border-radius: 9px; background: linear-gradient(90deg, var(--cor) var(--v), #fff 0); }
-.melhorar { margin: 0 8px 9px; min-height: 36px; padding: 2px 6px 5px; font-size: 12px; white-space: nowrap; background: #7be0a8; box-shadow: inset 0 -4px 0 #45b57c, 0 2px 0 var(--tinta); }
+.melhorar { margin: 0 8px 9px; min-height: 36px; padding: 2px 6px 5px; font-size: 12px; white-space: nowrap; background: #ffd23f; box-shadow: inset 0 -4px 0 #e0a51c, 0 2px 0 var(--tinta); }
+.melhorar:disabled { color: var(--tinta); background: linear-gradient(90deg, #7be0a8 var(--v), #fff var(--v)); box-shadow: none; border-width: 2px; }
+.carta .raridade { display: block; padding: 1px 0; font-size: 12px; color: var(--tinta); background: var(--raro); border-bottom: 3px solid var(--tinta); }
+.carta.presa { background: #cfc3d6; }
+.carta.presa .marcar { color: var(--tinta); }
+.carta.presa .retrato canvas { filter: brightness(0) opacity(.45); }
+.carta.presa .nivel { background: #55425f; }
+
+/* Recompensa do fim da partida */
+#painel.premio { justify-content: safe center; }
+.soma { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 14px; }
+.soma span { padding: 4px 14px; color: var(--tinta); background: var(--creme); border: 3px solid var(--tinta); border-radius: 999px; }
+.soma .total { background: var(--amarelo); }
+.achados { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: min(100%, 980px); }
+.achado { position: relative; width: 124px; padding-bottom: 8px; color: var(--tinta); background: var(--creme); border: 3px solid var(--tinta); border-radius: 16px; box-shadow: 0 0 0 4px var(--raro), 0 8px 0 var(--tinta); animation: surge .35s backwards cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes surge { from { opacity: 0; transform: scale(.4); } }
+.achado .retrato { display: block; border-radius: 12px 12px 0 0; background: linear-gradient(#ffffffa0, #ffffff10) var(--cor); border-bottom: 5px solid var(--raro); }
+.achado canvas { display: block; width: 96px; height: 96px; margin: 0 auto; }
+.achado b, .achado small { display: block; line-height: 1.25; }
+.achado em { position: absolute; top: 72px; right: 6px; padding: 0 8px; font-style: normal; color: #fff; background: #2f9e63; border: 2.5px solid var(--tinta); border-radius: 999px; }
+.achado strong { position: absolute; top: -10px; left: -8px; padding: 1px 9px; color: #fff; background: var(--vermelho); border: 2.5px solid var(--tinta); border-radius: 999px; transform: rotate(-8deg); }
+.achado .pode { color: #1f7d4c; font-weight: 700; }
 
 #parceiro { position: absolute; top: 66px; right: 12px; display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: center; padding: 6px; background: var(--creme); border: 3px solid var(--tinta); border-radius: 16px; box-shadow: 0 3px 0 var(--tinta); }
 #parceiro canvas { width: 46px; height: 46px; border: 3px solid var(--tinta); border-radius: 12px; background: var(--cor); }
@@ -151,7 +173,7 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
   #ficha dd { font-size: 15px; }
   #ficha dt { font-size: 11px; white-space: nowrap; }
   #ficha p { font-size: 12px; line-height: 1.2; }
-  #dica { bottom: 216px; max-width: 92vw; width: max-content; }
+  #dica { bottom: 216px; left: 50%; max-width: 92vw; width: max-content; }
 }
 @media (min-width: 761px) { #vidasNumero { display: none; } }
-@media (prefers-reduced-motion: reduce) { .ficha.primeira.nova { animation: none; } #aviso { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ficha.primeira.nova, .achado { animation: none; } #aviso { transition: none; } }
