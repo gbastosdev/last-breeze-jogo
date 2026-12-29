@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Última Brasa</title>
+<link rel="stylesheet" href="style.css?v=d33fa2c">
+</head>
+<body>
+<main id="jogo">
+  <canvas id="cena" aria-hidden="true"></canvas>
+  <canvas id="tela" aria-label="Campo de jogo"></canvas>
+
+  <div id="vidas" class="placa" title="Chamas restantes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-4 2-5 3-8 1 1 2 2 2 4 2-3 3-6 2-10z" fill="#ff5a2e"/><path d="M12 11c1 3 3 3 3 6a3 3 0 0 1-6 0c0-2 2-3 3-6z" fill="#ffe27a"/></svg><span id="chamas"></span><b id="vidasNumero"></b></div>
+  <div id="centro">
+    <div class="faixa"><small>Wave</small><b id="wave">0/20</b></div>
+    <div id="inimigos" class="placa"></div>
+  </div>
+  <div id="controles">
+    <button id="btSom" title="Som (M)">Som: sim</button>
+    <button id="btPausa" title="Pausar (P)">Pausar</button>
+  </div>
+  <div id="aviso" aria-live="polite"></div>
+
+  <div id="mao">
+    <div class="placa brasas" title="Brasas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 9 18 21H6L3 9z" fill="#ff8a1f"/><path d="M12 6l5 4-2 7H9L7 10z" fill="#ffe27a"/></svg><b id="moedas">0</b></div>
+    <div id="fila" aria-label="Próximas cartas"></div>
+  </div>
+  <p id="dica" hidden></p>
+  <div id="parceiro" hidden>
+    <canvas></canvas>
+    <div><b><span id="parceiroMoedas">0</span> brasas</b><small id="parceiroEstado"></small></div>
+    <button id="btPresente" title="Dar 20 brasas ao parceiro (G)">Dar 20</button>
+    <button id="btAvisar" title="Avisar um lugar (Q ou botão direito)">Avisar</button>
+  </div>
+  <button id="btHeroi"><canvas></canvas><span><b></b><small></small></span></button>
+</main>
+<div id="painel" hidden></div>
+<script src="src/data.js?v=d33fa2c"></script>
+<script src="src/mapas.js?v=d33fa2c"></script>
+<script src="src/sim.js?v=d33fa2c"></script>
+<script src="src/bot.js?v=d33fa2c"></script>
+<script src="src/progresso.js?v=d33fa2c"></script>
+<script src="src/audio.js?v=d33fa2c"></script>
+<script src="src/motor3d.js?v=d33fa2c"></script>
+<script src="src/modelos.js?v=d33fa2c"></script>
+<script src="src/render.js?v=d33fa2c"></script>
+<script src="src/chave.js"></script>
+<script src="src/rede.js?v=d33fa2c"></script>
+<script src="src/sala.js?v=d33fa2c"></script>
+<script src="src/main.js?v=d33fa2c"></script>
+</body>
+</html>

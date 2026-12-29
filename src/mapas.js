@@ -1,0 +1,207 @@
+// Gera um tabuleiro novo a cada semente: duas entradas em lados opostos,
+// trilhas que se encontram e seguem juntas até uma fogueira só.
+// A mesma semente dá o mesmo tabuleiro em qualquer navegador, então pela rede só passa a semente.
+(function () {
+  const UB = (globalThis.UB = globalThis.UB || {});
+  const ROW = Math.sqrt(3) / 2;
+  const COLS = 15;
+  const ROWS = 9;
+  UB.THEME_IDS = ['neve', 'lago', 'serra', 'mata'];
+  // Quanto a velocidade acompanha a cobertura das casas: trilha mais defendida, inimigo mais rápido.
+  UB.PACE = 0.13;
+  // Math.hypot e ** podem variar entre navegadores; raiz e produto dão sempre o mesmo bit.
+  UB.len = (x, y) => Math.sqrt(x * x + y * y);
+  UB.pow = (base, n) => { let v = 1; for (let i = 0; i < n; i++) v *= base; return v; };
+
+  // ---- Grade hexagonal: linhas ímpares ficam meia casa para a direita ----
+  const id = (c, r) => (r + 2) * 32 + c + 2;
+  const cellOf = (k) => [(k % 32) - 2, Math.floor(k / 32) - 2];
+  const spot = (k) => { const [c, r] = cellOf(k); return { x: c + (r & 1) * 0.5, y: r * ROW }; };
+  const inside = (k) => { const [c, r] = cellOf(k); return r >= 0 && r < ROWS && c >= 0 && c < COLS - (r & 1); };
+  // Vizinhos em ordem de roda, começando pela esquerda.
+  function around(k) {
+    const [c, r] = cellOf(k);
+    const o = r & 1 ? 0 : -1;
+    return [id(c - 1, r), id(c + o, r - 1), id(c + o + 1, r - 1), id(c + 1, r), id(c + o + 1, r + 1), id(c + o, r + 1)];
+  }
+  const far = (a, b) => { const [p, q] = [spot(a), spot(b)]; return UB.len(p.x - q.x, p.y - q.y); };
+  const cells = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (inside(id(c, r))) cells.push(id(c, r));
+
+  // Caminho mais barato num terreno de custos sorteados: sai sinuoso, mas sem laços.
+  function route(from, to, cost, blocked) {
+    const total = new Map([[from, 0]]);
+    const back = new Map();
+    const open = new Set([from]);
+    while (open.size) {
+      let k = -1;
+      for (const o of open) if (k < 0 || total.get(o) < total.get(k)) k = o;
+      if (k === to) {
+        const path = [k];
+        while (back.has(path[0])) path.unshift(back.get(path[0]));
+        return path;
+      }
+      open.delete(k);
+      for (const n of around(k)) {
+        if (!inside(n) || blocked.has(n)) continue;
+        const sum = total.get(k) + cost.get(n);
+        if (total.has(n) && total.get(n) <= sum) continue;
+        total.set(n, sum);
+        back.set(n, k);
+        open.add(n);
+      }
+    }
+    return null;
+  }
+  // Corta os trechos em que a trilha encosta nela mesma.
+  function tidy(path, from = path[0], to = path[path.length - 1]) {
+    const allowed = new Set(path);
+    const out = new Set(cells.filter((k) => !allowed.has(k)));
+    return route(from, to, new Map(path.map((k) => [k, 1])), out);
+  }
+
+  function attempt(random) {
+    const int = (a, b) => a + Math.floor(random() * (b - a + 1));
+    const cost = new Map(cells.map((k) => [k, int(1, 9)]));
+    const fire = id(int(2, 11), int(1, 7));
+    const meet = id(int(4, 9), int(2, 6));
+    if (far(fire, meet) < 2.6 || far(fire, meet) > 5.5) return null;
+    const tail = tidy(route(meet, fire, cost, new Set()));
+    if (tail.length < 4 || tail.length > 7) return null;
+
+    // No encontro, os três braços ficam a 120 graus um do outro.
+    const ring = around(meet);
+    const k = ring.indexOf(tail[1]);
+    const arms = [ring[(k + 2) % 6], ring[(k + 4) % 6]];
+    if (spot(arms[0]).x > spot(arms[1]).x || (spot(arms[0]).x === spot(arms[1]).x && random() < 0.5)) arms.reverse();
+    if (!arms.every(inside)) return null;
+    const down = random() < 0.5;
+    const high = () => int(0, 3);
+    const low = () => int(5, 8);
+    const [ra, rb] = down ? [low(), high()] : [high(), low()];
+    const entries = [id(0, ra), id(COLS - 1 - (rb & 1), rb)];
+    const blocked = new Set();
+    const shut = (path) => { for (const p of path) for (const n of [p, ...around(p)]) blocked.add(n); };
+    shut(tail);
+    const lanes = [];
+    for (const i of random() < 0.5 ? [0, 1] : [1, 0]) {
+      const block = new Set(blocked);
+      if (!lanes[1 - i]) for (const n of [arms[1 - i], ...around(arms[1 - i])]) block.add(n);
+      block.delete(arms[i]);
+      const via = cells[int(0, cells.length - 1)];
+      if (block.has(via) || block.has(entries[i])) return null;
+      const one = route(entries[i], via, cost, block);
+      const two = one && route(via, arms[i], cost, block);
+      if (!two) return null;
+      lanes[i] = tidy([...one, ...two], entries[i], arms[i]);
+      if (!lanes[i]) return null;
+      // A trilha entra de fora para dentro: atrás do portal não pode haver casa.
+      const wheel = around(entries[i]);
+      if (inside(wheel[(wheel.indexOf(lanes[i][1]) + 3) % 6])) return null;
+      shut(lanes[i]);
+    }
+    const size = lanes.map((l) => l.length + tail.length);
+    if (Math.min(...size) < 14 || Math.max(...size) > 23 || Math.abs(size[0] - size[1]) > 1) return null;
+
+    // Heróis perto da fogueira, de preferência onde não tampam cartas.
+    const trail = new Set([...tail, ...lanes[0], ...lanes[1]]);
+    const near = new Set(around(fire).flatMap((n) => [n, ...around(n)]).filter((n) => !trail.has(n)));
+    const rate = (n) => Math.abs(far(n, fire) - 1.7) + around(n).slice(1, 3).filter((o) => trail.has(o)).length * 0.5 + (inside(n) ? 0.6 : 0);
+    let heroes = null;
+    let least = Infinity;
+    for (const a of near) for (const b of near) {
+      const sum = rate(a) + rate(b);
+      if (sum < least && far(a, b) > 1.4 && spot(a).x <= spot(b).x) [heroes, least] = [[a, b], sum];
+    }
+    if (!heroes) return null;
+
+    // Casas ao longo das trilhas: cada um no seu lado, e as do final para os dois.
+    const parts = [new Set(lanes[0]), new Set(lanes[1]), new Set(tail)];
+    const lists = [[], [], []];
+    for (const n of cells) {
+      if (trail.has(n) || heroes.includes(n)) continue;
+      const touch = parts.map((p) => around(n).filter((o) => p.has(o)).length);
+      const sum = touch[0] + touch[1] + touch[2];
+      if (!sum) continue;
+      const side = touch[2] || (touch[0] && touch[1]) ? 2 : touch[0] ? 0 : 1;
+      lists[side].push({ n, touch, rank: sum + random() * 1.5 });
+    }
+    // Casas comuns demais passam para o jogador que já encosta nelas.
+    for (const o of lists[2].slice()) {
+      if (lists[2].length <= 7) break;
+      const side = o.touch[0] && !o.touch[1] ? 0 : o.touch[1] && !o.touch[0] ? 1 : -1;
+      if (side < 0) continue;
+      lists[2].splice(lists[2].indexOf(o), 1);
+      lists[side].push(o);
+    }
+    const each = Math.min(lists[0].length, lists[1].length, 18);
+    if (each < 13 || lists[2].length < 5) return null;
+    const best = (list, count) => list.sort((a, b) => b.rank - a.rank || a.n - b.n).slice(0, count);
+    const slots = [...best(lists[0], each).map((o) => [o.n, 0]), ...best(lists[1], each).map((o) => [o.n, 1]), ...best(lists[2], 8).map((o) => [o.n, -1])];
+    slots.sort((a, b) => a[0] - b[0]);
+    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, theme: UB.THEME_IDS[int(0, 3)] };
+  }
+
+  // Arredonda as curvas cortando os cantos.
+  function smooth(points) {
+    const out = [points[0]];
+    for (let i = 0; i < points.length - 1; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      out.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    out.push(points[points.length - 1]);
+    return out;
+  }
+
+  function lane(path) {
+    const p = path.map(spot);
+    const entry = { x: p[0].x * 1.7 - p[1].x * 0.7, y: p[0].y * 1.7 - p[1].y * 0.7 };
+    const points = smooth(smooth([entry, ...p]));
+    const starts = [0];
+    for (let i = 1; i < points.length; i++) starts.push(starts[i - 1] + UB.len(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+    return {
+      points,
+      length: starts[starts.length - 1],
+      at(d) {
+        let i = 1;
+        while (i < points.length - 1 && starts[i] < d) i++;
+        const k = Math.max(0, Math.min(1, (d - starts[i - 1]) / (starts[i] - starts[i - 1])));
+        return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * k, y: points[i - 1].y + (points[i].y - points[i - 1].y) * k };
+      },
+    };
+  }
+
+  // Quanto de trilha uma casa alcança, em média: diz se o tabuleiro é fácil de defender.
+  function coverage(slots, lanes) {
+    let sum = 0;
+    for (const l of lanes) {
+      for (let d = 0; d < l.length; d += 0.25) {
+        const p = l.at(d);
+        for (const s of slots) if (UB.len(p.x - s.x, p.y - s.y) <= 2.2) sum += 0.25;
+      }
+    }
+    return sum / slots.length;
+  }
+
+  const boards = new Map();
+  UB.buildBoard = function (seed, players = 1) {
+    const key = `${seed}/${players}`;
+    if (boards.has(key)) return boards.get(key);
+    const random = UB.rng(seed ^ 0x5bd1e995);
+    let plan = null;
+    while (!plan) plan = attempt(random);
+    const lanes = plan.paths.map(lane);
+    const slots = plan.slots.map(([n, owner]) => ({ ...spot(n), owner: players > 1 ? owner : 0 }));
+    const cover = coverage(slots, lanes);
+    const all = [...slots, ...lanes.flatMap((l) => l.points)];
+    const board = {
+      seed, theme: plan.theme, paths: plan.paths, shared: plan.shared, cover, pace: UB.PACE * cover, slots, lanes, fire: spot(plan.fire), players,
+      heroes: plan.heroes.map(spot).slice(0, players),
+      minX: Math.min(...all.map((p) => p.x)) - 0.5, maxX: Math.max(...all.map((p) => p.x)) + 0.5,
+      minY: Math.min(...all.map((p) => p.y)), maxY: Math.max(...all.map((p) => p.y)),
+    };
+    if (boards.size > 20) boards.clear();
+    boards.set(key, board);
+    return board;
+  };
+})();
