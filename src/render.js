@@ -9,7 +9,11 @@
     neve: { land: '#cddaf0', spots: ['#f6faff', '#c3d7f5'], edge: '#ffffff', path: ['#c9925f', '#dcab78', '#b57f4e'], tile: ['#e9b872', '#8f5c3a'], fog: '#c4d6f5', sky: [0.5, 0.56, 0.72], low: [0.34, 0.33, 0.44], props: ['pinheiro', 'pinheiro', 'cabana', 'lampiao', 'barril'] },
     lago: { land: '#8fd0dc', spots: ['#b4e6ea', '#6fb6cc'], edge: '#eafcff', path: ['#7f8cc4', '#9aa8dc', '#6b78ae'], tile: ['#d99a6c', '#7d4a3a'], fog: '#6fb4cc', sky: [0.46, 0.58, 0.68], low: [0.28, 0.36, 0.44], props: ['pinheiro', 'pedra', 'lampiao', 'pedra', 'barril'] },
     serra: { land: '#a78cc9', spots: ['#bca4d8', '#9076b6'], edge: '#efdcff', path: ['#c98a7a', '#dfa793', '#b07468'], tile: ['#b3b9de', '#5b5f94'], fog: '#8068ac', sky: [0.52, 0.48, 0.7], low: [0.34, 0.28, 0.42], props: ['cristal', 'pedra', 'cristal', 'lampiao', 'pinheiro'] },
-    mata: { land: '#9fd08a', spots: ['#b6dd9c', '#82bb76'], edge: '#fff1cb', path: ['#c9925c', '#ddac76', '#b07c48'], tile: ['#d8b77a', '#7e6038'], fog: '#7fba7c', sky: [0.52, 0.6, 0.56], low: [0.32, 0.36, 0.28], props: ['copa', 'copa', 'cogumelo', 'pedra', 'copa'] },
+    mata: { land: '#9fd08a', spots: ['#b6dd9c', '#82bb76'], edge: '#fff1cb', path: ['#c9925c', '#ddac76', '#b07c48'], tile: ['#d8b77a', '#7e6038'], fog: '#7fba7c', sky: [0.52, 0.6, 0.56], low: [0.32, 0.36, 0.28], props: ['copa', 'copa', 'cogumelo', 'pedra', 'copa'], air: null },
+    sertao: { land: '#eec88a', spots: ['#f8dea8', '#dfb36e'], edge: '#fff2d0', path: ['#b5653c', '#cf8352', '#9a5230'], tile: ['#e6d39c', '#8a6236'], fog: '#f0cf98', sky: [0.58, 0.52, 0.46], low: [0.4, 0.32, 0.26], props: ['cacto', 'cacto', 'pedra', 'casinha', 'cacto'], air: null },
+    praia: { land: '#35aebf', spots: ['#55c6d0', '#2898b0'], edge: '#f4ffff', path: ['#ecd096', '#f8e4b6', '#d4b274'], tile: ['#f0d9a0', '#a87848'], fog: '#5cc4d4', sky: [0.5, 0.6, 0.64], low: [0.32, 0.4, 0.42], props: ['coqueiro', 'coqueiro', 'jangada', 'coqueiro', 'pedra'], air: null },
+    vulcao: { land: '#69505c', spots: ['#7b606a', '#584250'], edge: '#ff9040', path: ['#a88e8c', '#c4aaa4', '#8c7474'], tile: ['#d4b09c', '#6b4c54'], fog: '#7a444a', sky: [0.6, 0.46, 0.48], low: [0.42, 0.28, 0.28], props: ['rocha', 'rocha', 'vulcao', 'pedra', 'rocha'], air: 'brasa' },
+    noite: { land: '#4a68a0', spots: ['#5878b2', '#3f5a90'], edge: '#cfe0ff', path: ['#a58a86', '#c0a49c', '#8c7272'], tile: ['#b9c4ea', '#525c96'], fog: '#33457c', sky: [0.46, 0.5, 0.74], low: [0.3, 0.3, 0.48], props: ['casinha', 'lampiao', 'balao', 'pinheiro', 'lampiao'], air: 'vagalume' },
   };
   const OWNER = { '-1': '#ffd23f', 0: '#35c9ae', 1: '#ff7fb0' };
 
@@ -315,13 +319,17 @@
       // ---- Camada 2D ----
       for (const m of sim.enemies) this.bar(m);
       for (const x of this.effects) this.effect2d(x, x.age / x.life);
-      if (this.board.theme !== 'mata') {
-        g.fillStyle = '#ffffffcc';
+      // O ar de cada mapa: neve cai, fagulhas sobem e vaga-lumes piscam.
+      if (T.air !== null) {
+        g.fillStyle = { brasa: '#ff9a3acc', vagalume: '#fff08a' }[T.air] || '#ffffffcc';
         for (const o of this.snow) {
+          const y = T.air === 'brasa' ? 1 - ((o.y + t * o.v) % 1) : T.air === 'vagalume' ? o.y + Math.sin(t * 0.6 + o.x * 20) * 0.02 : (o.y + t * o.v) % 1;
+          if (T.air === 'vagalume') g.globalAlpha = Math.max(0, Math.sin(t * 1.5 + o.x * 40)) * 0.8;
           g.beginPath();
-          g.arc(((o.x + Math.sin(t * 0.5 + o.y * 9) * 0.01) % 1) * w, ((o.y + t * o.v) % 1) * h, o.r * ratio, 0, TAU);
+          g.arc(((o.x + Math.sin(t * 0.5 + o.y * 9) * 0.01) % 1) * w, y * h, o.r * ratio, 0, TAU);
           g.fill();
         }
+        g.globalAlpha = 1;
       }
     }
 
@@ -356,8 +364,9 @@
       const s = this.board.slots[shown];
       const range = sim.rangeOf(unit);
       if (range) {
-        this.ringAt(s.x, s.y, range, '#ffffff', 0.85, 0.2, 0.5);
-        e.target('clear').alpha = 0.16;
+        e.target('clear').alpha = 0.95;
+        e.add('aro', '#ffffff', [s.x, 0.2, s.y], [range * 2, range * 2, range * 2], null, 0.8);
+        e.target('clear').alpha = 0.12;
         e.add('cyl', UB.CARDS[unit.type].color, [s.x, 0.18, s.y], [range * 2, 0.02, range * 2], null, 0.8);
         e.alpha = 1;
         e.target('live');
@@ -384,7 +393,7 @@
       const pop = k < 1 && u.level > 1 ? 0.3 + 0.7 * k + Math.sin(k * Math.PI) * 0.4 : 1;
       const drop = k < 1 && u.level === 1 ? 2.2 * Math.max(0, 1 - k * 2.6) : 0;
       const size = (0.64 + u.level * 0.025) * (1 + sim.growthOf(u) * 0.2) * pop;
-      const reach = Math.sin(a * Math.PI) * (u.type === 'palmo' || u.type === 'bumba' ? 0.26 : 0.05);
+      const reach = Math.sin(a * Math.PI) * (['palmo', 'bumba', 'carranca', 'caramelo'].includes(u.type) ? 0.26 : 0.05);
       // Vira para o alvo ao atacar, sem nunca dar as costas para quem joga.
       let yaw = this.aims[i] - this.turn;
       yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
@@ -598,7 +607,30 @@
           const s = 0.16 * (1 - k) * (0.4 + i / 9);
           e.add('orb', f.crit ? '#ffe04a' : '#ffffff', [x1 + Math.sin(w) * 0.5, 0.45, y1 + Math.cos(w) * 0.5], [s * 1.6, s, s * 1.6], null, 1);
         }
-      } else if (f.unit === 'bumba') {
+      } else if (f.unit === 'boitata') {
+        // Jato de fogo que engrossa com o nível.
+        for (let i = 0; i < 9; i++) {
+          const q = i / 8;
+          const s = (0.12 + q * 0.16 + f.level * 0.01) * (1 - k * 0.8);
+          e.add('orb', ['#ff5a1f', '#ffb52e', '#fff0a0'][i % 3], [x0 + (x1 - x0) * q + Math.sin(i * 5) * 0.05, 0.85 - q * 0.5 + k * 0.1, y0 + (y1 - y0) * q], [s, s, s], null, 1);
+        }
+      } else if (f.unit === 'iara') {
+        this.ringAt(x0, y0, 0.3 + k * 2, '#8ff5e4', 0.9 - k * 0.8, 0.3, 0.4);
+        for (const [a, b] of f.points.slice(0, 12)) e.add('orb', '#a8fff0', [a, 0.4 + k * 0.6, b], [0.14 * (1 - k), 0.2 * (1 - k), 0.14 * (1 - k)], null, 0.9);
+      } else if (f.unit === 'mandacaru') {
+        for (const [a, b] of f.points) {
+          const w = Math.atan2(a - x0, b - y0);
+          e.add('cone', '#fff6c0', [x0 + (a - x0) * fly, up, y0 + (b - y0) * fly], [0.09, 0.4, 0.09], [Math.PI / 2, w, 0], 0.7);
+        }
+      } else if (f.unit === 'redemoinho') {
+        for (let i = 0; i < 5; i++) {
+          const r = (0.16 + i * 0.09) * (0.6 + k * 0.6);
+          e.add('ring', i % 2 ? '#ffffff' : '#bfe0f5', [x + Math.sin(k * 20 + i) * 0.05, 0.1 + i * 0.16, z], [r * 2, 0.6, r * 2], [0.1, k * 12, 0], 0.5);
+        }
+      } else if (f.unit === 'tarrafa') {
+        const r = 0.25 + fly * 0.45;
+        for (let i = 1; i <= 3; i++) e.add('ring', '#fff4d8', [x, up + 0.1 + Math.sin(fly * Math.PI) * 0.4 - i * 0.05, z], [r * i * 0.62, 0.3, r * i * 0.62], null, 0.4);
+      } else if (f.unit === 'bumba' || f.unit === 'caramelo' || f.unit === 'carranca') {
         for (let i = 0; i < 7; i++) {
           const r = 0.15 + k * 0.45;
           const s = 0.15 * (1 - k);

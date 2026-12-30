@@ -6,7 +6,14 @@
   const ROW = Math.sqrt(3) / 2;
   const COLS = 15;
   const ROWS = 9;
-  UB.THEME_IDS = ['neve', 'lago', 'serra', 'mata'];
+  UB.THEMES = { neve: 'Vila Nevada', lago: 'Lago Gelado', serra: 'Serra dos Cristais', mata: 'Mata Verde', sertao: 'Sertão', praia: 'Praia da Jangada', vulcao: 'Boca do Vulcão', noite: 'Noite de Festa' };
+  UB.THEME_IDS = Object.keys(UB.THEMES);
+  // Formatos: quanto do caminho as duas hordas andam juntas, em casas.
+  const FORMS = [
+    { name: 'Encontro', pace: 1, tail: [4, 7], gap: [2.6, 5.5], rows: [3, 6] },
+    { name: 'Duas Frentes', pace: 0.94, tail: [3, 3], gap: [1.7, 2.1], rows: [2, 3] },
+    { name: 'Longa Descida', pace: 1, tail: [8, 10], gap: [4, 7.5], rows: [5, 7] },
+  ];
   // Quanto a velocidade acompanha a cobertura das casas: trilha mais defendida, inimigo mais rápido.
   UB.PACE = [0.26, 0.087];
   // Math.hypot e ** podem variar entre navegadores; raiz e produto dão sempre o mesmo bit.
@@ -60,15 +67,15 @@
     return route(from, to, new Map(path.map((k) => [k, 1])), out);
   }
 
-  function attempt(random) {
+  function attempt(random, form) {
     const int = (a, b) => a + Math.floor(random() * (b - a + 1));
     const cost = new Map(cells.map((k) => [k, int(1, 9)]));
     // Fogueira no alto do centro: os palanques ficam atrás dela e cada metade do campo é de um jogador.
     const fire = id(int(5, 9), int(0, 1));
-    const meet = id(int(5, 9), int(3, 6));
-    if (far(fire, meet) < 2.6 || far(fire, meet) > 5.5) return null;
+    const meet = id(int(5, 9), int(...form.rows));
+    if (far(fire, meet) < form.gap[0] || far(fire, meet) > form.gap[1]) return null;
     const tail = tidy(route(meet, fire, cost, new Set()));
-    if (tail.length < 4 || tail.length > 7) return null;
+    if (tail.length < form.tail[0] || tail.length > form.tail[1]) return null;
 
     // No encontro, os três braços ficam a 120 graus um do outro.
     const ring = around(meet);
@@ -136,7 +143,7 @@
     if (lanes.some((l, i) => l.filter((n) => (spot(n).x < border) === (i === 0)).length < l.length * 0.8)) return null;
     const value = sides.map((s) => s.reduce((sum, o) => sum + path.filter((n) => UB.len(spot(n).x - o.x, spot(n).y - o.y) <= 2.2).length, 0));
     if (Math.min(...value) < Math.max(...value) * 0.88) return null;
-    const slots = sides.flatMap((s, i) => s.map((o) => [o.n, i])).sort((a, b) => a[0] - b[0]);    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, theme: UB.THEME_IDS[int(0, 3)] };
+    const slots = sides.flatMap((s, i) => s.map((o) => [o.n, i])).sort((a, b) => a[0] - b[0]);    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, form: form.name, theme: UB.THEME_IDS[int(0, UB.THEME_IDS.length - 1)] };
   }
 
   // Arredonda as curvas cortando os cantos.
@@ -187,13 +194,14 @@
     if (boards.has(key)) return boards.get(key);
     const random = UB.rng(seed ^ 0x5bd1e995);
     let plan = null;
-    while (!plan) plan = attempt(random);
+    const form = FORMS[Math.floor(random() * FORMS.length)];
+    while (!plan) plan = attempt(random, form);
     const lanes = plan.paths.map(lane);
     const slots = plan.slots.map(([n, owner]) => ({ ...spot(n), owner: players > 1 ? owner : 0 }));
     const cover = coverage(slots, lanes);
     const all = [...slots, ...lanes.flatMap((l) => l.points)];
     const board = {
-      seed, theme: plan.theme, paths: plan.paths, shared: plan.shared, cover, pace: UB.PACE[0] + UB.PACE[1] * cover, slots, lanes, fire: spot(plan.fire), players,
+      seed, theme: plan.theme, form: plan.form, paths: plan.paths, shared: plan.shared, cover, pace: (UB.PACE[0] + UB.PACE[1] * cover) * form.pace, slots, lanes, fire: spot(plan.fire), players,
       heroes: plan.heroes.map(spot).slice(0, players),
       minX: Math.min(...all.map((p) => p.x)) - 0.5, maxX: Math.max(...all.map((p) => p.x)) + 0.5,
       minY: Math.min(...all.map((p) => p.y)), maxY: Math.max(...all.map((p) => p.y)),

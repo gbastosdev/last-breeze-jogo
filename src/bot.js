@@ -22,15 +22,15 @@
     return known.get(key);
   }
 
-  function neighbours(sim, slot) {
+  function neighbours(sim, slot, type) {
     const { x, y } = sim.board.slots[slot];
     return sim.units.filter((u, i) => u && i !== slot && UB.CARDS[u.type].damage &&
-      UB.len(sim.board.slots[i].x - x, sim.board.slots[i].y - y) <= UB.CARDS.zabumba.aura).length;
+      UB.len(sim.board.slots[i].x - x, sim.board.slots[i].y - y) <= UB.CARDS[type].aura).length;
   }
 
   function score(sim, slot, type) {
     if (type === 'quitanda') return -coverage(sim.board, slot, 2.2);
-    if (type === 'zabumba') return neighbours(sim, slot) * 20;
+    if (UB.CARDS[type].aura) return neighbours(sim, slot, type) * 20;
     return coverage(sim.board, slot, UB.CARDS[type].range);
   }
 
@@ -76,11 +76,13 @@
   UB.playBot = function (name, setup) {
     const sim = new UB.Sim(setup);
     const random = UB.rng(setup.seed + 999);
+    const reach = UB.WAVES.map(() => 0); // até onde o inimigo mais avançado de cada round chegou, de 0 a 1
     while (sim.status === 'playing' && sim.time < 2400) {
       if (sim.tick % 20 === 0) setup.players.forEach((_, i) => UB.bots[name](sim, i, random));
       sim.step(1 / 30);
       sim.events.length = 0;
+      if (sim.tick % 6 === 0) for (const e of sim.enemies) reach[sim.wave - 1] = Math.max(reach[sim.wave - 1], e.dist / sim.board.lanes[e.lane].length);
     }
-    return { status: sim.status, wave: sim.wave, lives: sim.lives, time: sim.time, kills: sim.kills, log: sim.log };
+    return { reach, status: sim.status, wave: sim.wave, lives: sim.lives, time: sim.time, kills: sim.kills, log: sim.log };
   };
 })();

@@ -151,7 +151,7 @@
     link.partner = null;
     load(setup, player);
     begin();
-    if (document.hidden) document.title = 'Seu amigo entrou! Última Brasa';
+    if (document.hidden) document.title = 'Seu amigo entrou! Last Breeze';
   }
   function play() {
     UB.audio.unlock();
@@ -220,12 +220,12 @@
     });
     const line = el('p', 'codigo');
     line.textContent = code;
-    const share = navigator.share ? [button('Compartilhar', '', () => navigator.share({ title: 'Última Brasa', text: 'Vem defender a fogueira comigo!', url: address }).catch(() => {}))] : [];
+    const share = navigator.share ? [button('Compartilhar', '', () => navigator.share({ title: 'Last Breeze', text: 'Vem defender a fogueira comigo!', url: address }).catch(() => {}))] : [];
     lobby('Código da sala', line, copy, ...share, statusLine('Diga este código ao seu amigo: ele digita em Código da sala e clica em Entrar. A partida começa sozinha.'), helperButton(), cancelButton());
   }
 
   // ---- Menu ----
-  const HOME = ['Última Brasa', 'Protejam a última fogueira por 40 rounds. Funda cartas iguais: o resultado sobe de nível, mas vira o próximo tipo da fila.'];
+  const HOME = ['Last Breeze', 'Protejam a última fogueira por 40 rounds. Funda cartas iguais: o resultado sobe de nível, mas vira o próximo tipo da fila.'];
   function saveChoice() {
     try { localStorage.setItem('ultima-brasa-escolha', JSON.stringify(choice)); } catch { /* sem armazenamento */ }
   }
@@ -240,7 +240,7 @@
     const def = UB.CARDS[id];
     const rows = def.damage
       ? [['Dano', def.damage / 82], ['Veloc.', 0.5 / def.interval], ['Alcance', def.range / 3.7]]
-      : def.haste ? [['Aceleração', 0.8], ['Alcance', def.aura / 3.7]] : [['Renda', 0.8]];
+      : def.aura ? [[def.bless ? 'Benção' : 'Aceleração', 0.8], ['Alcance', def.aura / 3.7]] : [['Renda', 0.8]];
     return rows.map(([label, v]) => `<span>${label}</span><i style="--v:${Math.round(Math.max(0.1, Math.min(1, v)) * 100)}%"></i>`).join('');
   }
   // Carta da coleção: clicar escolhe; o botão gasta as cópias e sobe o nível.
@@ -460,7 +460,7 @@
     if (action) action();
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) document.title = 'Última Brasa';
+    if (!document.hidden) document.title = 'Last Breeze';
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && running) togglePause(); });
 
@@ -548,7 +548,7 @@
     if (!unit) return setText('fichaTexto', `${def.passive}.`);
     const s = sim.statsOf(info.slot);
     const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 100 ? 1 : 0 });
-    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? ['Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(s.dps)];
+    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(s.dps)];
     setText('fichaRotulo', label);
     setText('fichaForca', value);
     $('fichaLinhaTempo').hidden = !s.wait;
@@ -561,7 +561,11 @@
     for (const e of sim.events) {
       renderer.addEvent(e);
       UB.audio.play(e);
-      if (e.type === 'wave' && e.wave === 1 && sim.players.length > 1) notice(me ? 'Defenda o lado rosa' : 'Defenda o lado verde');
+      if (e.type === 'wave' && e.wave === 1) {
+        const now = sim;
+        notice(UB.THEMES[sim.board.theme]);
+        if (sim.players.length > 1) setTimeout(() => { if (sim === now && running && sim.wave === 1) notice(`Defenda o lado ${me ? 'rosa' : 'verde'}`); }, 2000);
+      }
       else if (e.type === 'wave') notice(e.title ? `Round ${e.wave}: ${e.title}` : `Round ${e.wave}`);
       if (e.type === 'phase') notice(e.phase === 2 ? 'O Inverno congela suas cartas' : 'O Inverno endurece');
       if (e.type === 'gift' && e.player !== me) notice(`Seu parceiro mandou ${UB.RULES.gift} brasas`);

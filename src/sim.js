@@ -39,6 +39,7 @@
         deck: p.deck.slice(), hero: p.hero, levels: p.levels || {}, coins: R.startCoins,
         summons: 0, queue: [], last: null, streak: 0,
       }));
+      this.players.forEach((p, i) => { p.coins += Math.round(this.heroBonus(i, 'start')); });
       for (const p of this.players) while (p.queue.length < R.queueSize) p.queue.push(this.draw(p));
     }
 
@@ -47,7 +48,8 @@
     }
 
     cost(player = 0) {
-      return UB.RULES.baseCost + this.players[player].summons * UB.RULES.costStep;
+      const full = UB.RULES.baseCost + this.players[player].summons * UB.RULES.costStep;
+      return Math.ceil(full * (1 - Math.min(0.3, this.heroBonus(player, 'discount'))));
     }
 
     draw(p) {
@@ -140,7 +142,8 @@
       const { help } = UB.HEROES[p.hero];
       const fits = !help.tags || help.tags.includes(UB.CARDS[unit.type].tag);
       return fits ? (help[key] || 0) * this.heroPower(p) : 0;
-    }    cardPower(unit) {
+    }
+    cardPower(unit) {
       return 1 + UB.RULES.cardLevelPower * ((this.players[unit.owner].levels[unit.type] || 1) - 1);
     }
     // Força extra de quem cresce a cada wave que passa em campo.
@@ -151,29 +154,53 @@
     powerOf(unit) {
       return UB.pow(UB.RULES.levelPower, unit.level - 1) * (1 + this.growthOf(unit)) * this.cardPower(unit) * (1 + this.heroHelp(unit, 'damage'));
     }
-    hasteAt(slot) {
+    // Soma da ajuda dos vizinhos de apoio: 'haste' acelera, 'bless' aumenta o dano.
+    auraAt(slot, key) {
       const { x, y } = this.board.slots[slot];
-      const def = UB.CARDS.zabumba;
-      let haste = 0;
+      let sum = 0;
       this.units.forEach((u, i) => {
-        if (!u || u.type !== 'zabumba' || i === slot || this.frozen[i] > 0) return;
+        if (!u || i === slot || !UB.CARDS[u.type][key] || this.frozen[i] > 0) return;
         const o = this.board.slots[i];
-        if (UB.len(o.x - x, o.y - y) <= def.aura) haste += (def.haste + def.hastePerLevel * (u.level - 1)) * this.cardPower(u);
+        if (UB.len(o.x - x, o.y - y) <= UB.CARDS[u.type].aura) sum += this.auraOf(u, key);
       });
-      return Math.min(haste, UB.RULES.hasteCap) + this.heroHelp(this.units[slot], 'haste');
+      return Math.min(sum, UB.RULES[key + 'Cap']);
+    }
+    auraOf(unit, key) {
+      const def = UB.CARDS[unit.type];
+      return (def[key] + def[key + 'PerLevel'] * (unit.level - 1)) * this.cardPower(unit);
+    }
+    hasteAt(slot) {
+      return this.auraAt(slot, 'haste') + this.heroHelp(this.units[slot], 'haste');
+    }
+    // Força no lugar onde a carta está: conta a benção e, para quem anda em bando, os vizinhos encostados.
+    powerAt(slot) {
+      const unit = this.units[slot];
+      const { pack } = UB.CARDS[unit.type];
+      let power = this.powerOf(unit) * (1 + this.auraAt(slot, 'bless'));
+      if (pack) {
+        const { x, y } = this.board.slots[slot];
+        const near = this.units.filter((u, i) => u && i !== slot && UB.len(this.board.slots[i].x - x, this.board.slots[i].y - y) < 1.1).length;
+        power *= 1 + pack * near;
+      }
+      return power;
+    }
+    critOf(unit) {
+      const def = UB.CARDS[unit.type];
+      return { chance: (def.crit || 0) + this.heroHelp(unit, 'crit'), times: def.critPower || 2 };
     }
     // Números mostrados no painel: já contam nível, herói, vizinhos e crescimento.
     statsOf(slot) {
       const unit = this.units[slot];
       const def = UB.CARDS[unit.type];
-      const power = this.powerOf(unit);
+      const power = this.powerAt(slot);
+      const crit = this.critOf(unit);
       const wait = def.interval ? def.interval / (1 + this.hasteAt(slot)) : 0;
-      const hit = (def.damage || 0) * power * (1 + (def.crit || 0) * ((def.critPower || 1) - 1));
+      const hit = (def.damage || 0) * power * (def.trap ? 1 : 1 + crit.chance * (crit.times - 1)) * (1 + (def.ramp || 0) * (unit.heat || 0));
       return {
         wait,
         dps: wait ? hit / wait + (def.burn || 0) * power : 0,
         coins: def.income ? this.incomeOf(unit) : 0,
-        boost: def.aura ? (def.haste + def.hastePerLevel * (unit.level - 1)) * this.cardPower(unit) : 0,
+        boost: def.aura ? this.auraOf(unit, def.bless ? 'bless' : 'haste') : 0,
       };
     }
     incomeOf(unit) {
@@ -181,7 +208,7 @@
     }
     rangeOf(unit) {
       const def = UB.CARDS[unit.type];
-      return def.aura || (def.range ? def.range + 0.1 * (unit.level - 1) : 0);
+      return def.aura || (def.range ? def.range + 0.1 * (unit.level - 1) + this.heroHelp(unit, 'range') : 0);
     }
 
     // ---- Waves e inimigos ----
@@ -202,12 +229,20 @@
       this.emit('wave', { wave: this.wave, title: def.title });
     }
 
+    hpAt(wave) {
+      const { hpBase, hpGrowth, hpCurve } = UB.RULES;
+      const next = hpCurve.findIndex(([n]) => n >= wave);
+      const [b, y] = hpCurve[next < 0 ? hpCurve.length - 1 : next];
+      const [a, x] = hpCurve[Math.max(0, (next < 0 ? hpCurve.length : next) - 1)];
+      return hpBase * UB.pow(hpGrowth, wave - 1) * (b > a ? x + ((y - x) * (wave - a)) / (b - a) : y);
+    }
+
     spawnEnemy(type, wave, dist, lane = 0) {
       const def = UB.ENEMIES[type];
-      const hp = UB.RULES.hpBase * UB.pow(UB.RULES.hpGrowth, wave - 1) * def.hp * (def.boss && !def.mini ? UB.RULES.bossHp : 1) * (this.players.length > 1 ? UB.RULES.coopHp : UB.RULES.soloHp);
+      const hp = this.hpAt(wave) * def.hp * (def.boss && !def.mini ? UB.RULES.bossHp : 1) * (this.players.length > 1 ? UB.RULES.coopHp : UB.RULES.soloHp);
       const enemy = {
         id: this.nextId++, type, wave, lane, dist, hp, maxHp: hp, shield: def.shield ? hp * def.shield : 0, sinceHit: 0,
-        slow: 0, slowLeft: 0, stunLeft: 0, stunGuard: 0, mark: 0, markLeft: 0, burn: 0, burnLeft: 0, crackLeft: 0,
+        slow: 0, slowLeft: 0, stunLeft: 0, stunGuard: 0, pushGuard: 0, mark: 0, markLeft: 0, burn: 0, burnLeft: 0, crackLeft: 0,
         struck: -1, revived: 0, twinLeft: 0, ability: def.freezeEvery || 0, dashIn: def.dashEvery || 0, phase: 1, dead: false, ...this.board.lanes[lane].at(dist),
       };
       this.enemies.push(enemy);
@@ -264,12 +299,12 @@
     }
 
     // ---- Cartas em ação ----
-    pickTarget(slot, unit) {
+    // Até count alvos ao alcance, do melhor para o pior.
+    pickTargets(slot, unit, count) {
       const def = UB.CARDS[unit.type];
       const { x, y } = this.board.slots[slot];
       const range = this.rangeOf(unit);
-      let best = null;
-      let bestScore = -Infinity;
+      const list = [];
       for (const e of this.enemies) {
         if (e.dead || UB.len(e.x - x, e.y - y) > range) continue;
         let score = e.dist;
@@ -277,9 +312,12 @@
         if (def.target === 'fastest') score = (e.slowLeft > 0 ? 0 : 100) + e.dist;
         if (def.target === 'unburnt') score = (e.burnLeft > 0.4 ? 0 : 100) + e.dist;
         if (def.target === 'unstunned') score = (e.stunGuard > 0 ? 0 : 100) + e.dist;
-        if (score > bestScore) [best, bestScore] = [e, score];
+        if (def.target === 'unpushed') score = (e.pushGuard > 0 ? 0 : 100) + e.dist;
+        // Quem esquenta o jato não larga o alvo.
+        if (def.ramp && e.id === unit.focus) score = Infinity;
+        list.push([score, e]);
       }
-      return best;
+      return list.sort((a, b) => (a[0] === b[0] ? a[1].id - b[1].id : b[0] - a[0])).slice(0, count).map((o) => o[1]);
     }
 
     applyEffects(e, def, unit, power) {
@@ -296,6 +334,10 @@
         e.stunLeft = (def.stun + def.stunPerLevel * up) * (boss ? 0.35 : 1);
         e.stunGuard = e.stunLeft + def.stunGuard;
       }
+      if (def.push && e.pushGuard <= 0) {
+        e.dist = Math.max(0, e.dist - (def.push + def.pushPerLevel * up) * (boss ? 0.25 : 1));
+        e.pushGuard = def.pushGuard;
+      }
       if (def.mark) {
         e.mark = Math.max(e.markLeft > 0 ? e.mark : 0, def.mark + def.markPerLevel * up);
         e.markLeft = def.markTime;
@@ -308,7 +350,7 @@
 
     act(slot, unit) {
       const def = UB.CARDS[unit.type];
-      const power = this.powerOf(unit);
+      const power = this.powerAt(slot);
       if (def.income) {
         const coins = this.incomeOf(unit);
         this.players[unit.owner].coins += coins;
@@ -316,18 +358,34 @@
         return true;
       }
       if (def.trap) return this.layTrap(slot, unit, power);
-      const target = this.pickTarget(slot, unit);
+      const targets = this.pickTargets(slot, unit, def.nova ? 99 : def.multi || 1);
+      const [target] = targets;
       if (!target) return false;
       const { x, y } = target;
-      const crit = !!def.crit && this.random() < def.crit;
-      let damage = def.damage * power * (crit ? def.critPower : 1);
-      let hits = [target];
+      const { chance, times } = this.critOf(unit);
+      const crit = chance > 0 && this.random() < chance;
+      let damage = def.damage * power * (crit ? times : 1);
+      if (def.ramp) {
+        unit.heat = unit.focus === target.id ? Math.min(def.rampMax, unit.heat + 1) : 0;
+        unit.focus = target.id;
+        damage *= 1 + def.ramp * unit.heat;
+      }
+      let hits = targets;
       if (def.splash) hits = this.enemies.filter((e) => !e.dead && UB.len(e.x - x, e.y - y) <= def.splash);
       if (def.jumps) hits = this.chainFrom(target, def.jumps + Math.floor((unit.level - 1) / 2), def.jumpRange);
-      const points = def.jumps ? hits.map((e) => [e.x, e.y]) : [[x, y]];
+      const points = def.jumps || def.multi || def.nova ? hits.map((e) => [e.x, e.y]) : [[x, y]];
+      const bossUp = 1 + this.heroHelp(unit, 'boss');
       for (const e of hits) {
-        this.applyEffects(e, def, unit, power);
-        this.hit(e, damage, def.pierce);
+        const { boss, twin } = UB.ENEMIES[e.type];
+        const extra = boss ? bossUp : 1;
+        this.applyEffects(e, def, unit, power * extra);
+        this.hit(e, damage * extra, def.pierce);
+        if (def.execute && !e.dead && !boss && !twin && e.hp < e.maxHp * def.execute) this.kill(e);
+        if (def.bounty && e.dead) {
+          const coins = Math.round(def.bounty * unit.level * this.cardPower(unit));
+          this.players[unit.owner].coins += coins;
+          this.emit('income', { slot, coins });
+        }
         if (def.crack) e.crackLeft = def.crackTime;
         if (def.jumps) damage *= def.jumpFalloff;
       }
@@ -349,7 +407,7 @@
       }
       if (!spots.length) return false;
       const spot = spots[Math.floor(this.random() * spots.length)];
-      this.traps.push({ ...spot, unit: unit.id, level: unit.level, damage: def.damage * power, radius: def.trap, left: def.trapLife, arm: 0.35 });
+      this.traps.push({ ...spot, unit: unit.id, level: unit.level, damage: def.damage * power, bossUp: 1 + this.heroHelp(unit, 'boss'), radius: def.trap, left: def.trapLife, arm: 0.35 });
       this.emit('trap', { slot, x: spot.x, y: spot.y });
       return true;
     }
@@ -361,7 +419,7 @@
         if (t.arm > 0 || !this.enemies.some((e) => !e.dead && UB.len(e.x - t.x, e.y - t.y) < 0.35)) continue;
         for (const e of this.enemies.filter((o) => !o.dead && UB.len(o.x - t.x, o.y - t.y) <= t.radius)) {
           e.struck = this.time;
-          this.hit(e, t.damage, false);
+          this.hit(e, t.damage * (UB.ENEMIES[e.type].boss ? t.bossUp : 1), false);
         }
         t.left = 0;
         this.emit('boom', { x: t.x, y: t.y, radius: t.radius });
@@ -387,7 +445,7 @@
     }
 
     freezeSlots(count, time) {
-      const free = this.units.map((u, i) => i).filter((i) => this.units[i] && this.frozen[i] <= 0);
+      const free = this.units.map((u, i) => i).filter((i) => this.units[i] && this.frozen[i] <= 0 && !this.auraAt(i, 'bless'));
       for (let n = 0; n < count && free.length; n++) {
         const [slot] = free.splice(Math.floor(this.random() * free.length), 1);
         this.frozen[slot] = time;
@@ -404,7 +462,7 @@
         // O fogo ignora armadura.
         if (e.burnLeft > 0) this.hit(e, e.burn * Math.min(dt, e.burnLeft), true);
         if (e.dead) continue;
-        for (const key of ['slowLeft', 'stunLeft', 'stunGuard', 'markLeft', 'burnLeft', 'crackLeft']) e[key] = Math.max(0, e[key] - dt);
+        for (const key of ['slowLeft', 'stunLeft', 'stunGuard', 'pushGuard', 'markLeft', 'burnLeft', 'crackLeft']) e[key] = Math.max(0, e[key] - dt);
         let speed = e.stunLeft > 0 ? 0 : def.speed * pace * (e.slowLeft > 0 ? 1 - e.slow : 1);
         if (def.phases) speed *= [1, 1.15, 1.35][e.phase - 1];
         // Rasante: de tempos em tempos dispara por um instante.
@@ -479,7 +537,7 @@
           this.frozen[slot] = Math.max(0, this.frozen[slot] - dt);
           return;
         }
-        if (!unit || unit.type === 'zabumba') return;
+        if (!unit || UB.CARDS[unit.type].aura) return;
         unit.cooldown -= dt * (1 + this.hasteAt(slot));
         if (unit.cooldown <= 0) unit.cooldown = this.act(slot, unit) ? UB.CARDS[unit.type].interval : 0;
       });
