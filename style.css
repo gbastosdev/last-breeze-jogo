@@ -28,7 +28,7 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 .placa b, .faixa b { font-size: 20px; font-variant-numeric: tabular-nums; }
 #vidas { position: absolute; top: 12px; left: 12px; }
 #chamas { display: flex; gap: 2px; }
-#chamas i { width: 12px; height: 18px; border: 2px solid var(--tinta); border-radius: 4px; background: #d8c7b0; transform: skewX(-10deg); }
+#chamas i { width: 20px; height: 28px; border: 2px solid var(--tinta); border-radius: 4px; background: #d8c7b0; transform: skewX(-10deg); }
 #chamas i.viva { background: linear-gradient(#ffd23f, #ff7a35); }
 #centro { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; }
 .faixa {
@@ -177,3 +177,15 @@ button:disabled { cursor: default; background: #b9a9c4; box-shadow: inset 0 -5px
 }
 @media (min-width: 761px) { #vidasNumero { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ficha.primeira.nova, .achado { animation: none; } #aviso { transition: none; } }
+
+/* Placar de dano no fim da partida. */
+.placar { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 12px; width: min(100%, 980px); margin: 8px 0; }
+.placar table { flex: 1 1 280px; max-width: 420px; border-collapse: separate; border-spacing: 0; color: var(--tinta); background: var(--creme); border: 3px solid var(--tinta); border-radius: 14px; overflow: hidden; }
+.placar caption { padding: 6px; font-size: 18px; font-weight: 700; color: var(--tinta); background: var(--cor, var(--amarelo)); border: 3px solid var(--tinta); border-radius: 14px; margin-bottom: 4px; }
+.placar caption small { font-weight: 400; font-size: 13px; }
+.placar th, .placar td { padding: 3px 10px; text-align: right; }
+.placar th:first-child, .placar td:first-child { text-align: left; }
+.placar th { font-size: 12px; text-transform: uppercase; }
+.placar tr.topo td { font-weight: 700; background: #ffe27a; }
+.placar em { margin-left: 4px; padding: 0 6px; font-size: 11px; font-style: normal; color: #fff; background: var(--vermelho); border-radius: 999px; white-space: nowrap; }
+.placar tfoot td { font-weight: 700; border-top: 2px solid var(--tinta); }

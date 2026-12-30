@@ -3,7 +3,7 @@
   const UB = (globalThis.UB = globalThis.UB || {});
 
   UB.RULES = {
-    lives: 10,
+    lives: 2,
     startCoins: 80,
     baseCost: 10,
     costStep: 2,
@@ -94,18 +94,18 @@
   UB.CARD_IDS = Object.keys(UB.CARDS);
 
   UB.ENEMIES = {
-    comum: { name: 'Geadinho', hp: 1, speed: 1.25, coins: 7, leak: 1, size: 0.24, color: '#a9c7dc' },
-    veloz: { name: 'Rajada', hp: 0.62, speed: 1.95, coins: 7, leak: 1, size: 0.2, color: '#d7f3ff' },
-    enxame: { name: 'Granizo', hp: 0.36, speed: 1.45, coins: 3, leak: 1, size: 0.15, color: '#8eb4e8' },
-    blindado: { name: 'Casca de Gelo', hp: 1.7, speed: 0.95, coins: 13, leak: 1, size: 0.29, color: '#6f8fb0', armor: 0.45 },
-    curandeiro: { name: 'Sopro Azul', hp: 1.3, speed: 1.1, coins: 13, leak: 1, size: 0.25, color: '#7be0d0', heal: 0.04, healRange: 1.5 },
-    divisor: { name: 'Nevasco', hp: 1.6, speed: 1.05, coins: 8, leak: 1, size: 0.31, color: '#b9b6ea', splitInto: 'enxame', splitCount: 3 },
-    gemeo: { name: 'Gêmeo de Gelo', hp: 4.5, speed: 0.95, coins: 24, leak: 2, size: 0.33, color: '#7fb6f0', twin: true, twinTime: 6, revives: 2 },
-    mamute: { name: 'Mamute de Neve', hp: 9, speed: 0.5, coins: 60, leak: 3, size: 0.4, color: '#b9d3ea', boss: true, mini: true },
-    guardiao: { name: 'Portão Partido', hp: 22, speed: 0.75, coins: 120, leak: 5, size: 0.42, color: '#5f7fb8', boss: true, shield: 0.35, shieldDelay: 3 },
-    maeGeada: { name: 'Mãe-Geada', hp: 30, speed: 0.65, coins: 200, leak: 6, size: 0.52, color: '#cfe9ff', boss: true, freezeEvery: 7, freezeCount: 2, freezeTime: 4 },
-    coruja: { name: 'Coruja da Nevasca', hp: 34, speed: 0.6, coins: 280, leak: 8, size: 0.52, color: '#c9c4f5', boss: true, dashEvery: 6, dashTime: 1.1, dash: 3 },
-    inverno: { name: 'O Longo Inverno', hp: 42, speed: 0.6, coins: 0, leak: 99, size: 0.6, color: '#eef6ff', boss: true, freezeEvery: 8, freezeCount: 3, freezeTime: 4, phases: true },
+    comum: { name: 'Geadinho', hp: 1, speed: 1.25, coins: 7, size: 0.24, color: '#a9c7dc' },
+    veloz: { name: 'Rajada', hp: 0.62, speed: 1.95, coins: 7, size: 0.2, color: '#d7f3ff' },
+    enxame: { name: 'Granizo', hp: 0.36, speed: 1.45, coins: 3, size: 0.15, color: '#8eb4e8' },
+    blindado: { name: 'Casca de Gelo', hp: 1.7, speed: 0.95, coins: 13, size: 0.29, color: '#6f8fb0', armor: 0.45 },
+    curandeiro: { name: 'Sopro Azul', hp: 1.3, speed: 1.1, coins: 13, size: 0.25, color: '#7be0d0', heal: 0.04, healRange: 1.5 },
+    divisor: { name: 'Nevasco', hp: 1.6, speed: 1.05, coins: 8, size: 0.31, color: '#b9b6ea', splitInto: 'enxame', splitCount: 3 },
+    gemeo: { name: 'Gêmeo de Gelo', hp: 4.5, speed: 0.95, coins: 24, size: 0.33, color: '#7fb6f0', twin: true, twinTime: 6, revives: 2 },
+    mamute: { name: 'Mamute de Neve', hp: 9, speed: 0.5, coins: 60, size: 0.4, color: '#b9d3ea', boss: true, mini: true },
+    guardiao: { name: 'Portão Partido', hp: 22, speed: 0.75, coins: 120, size: 0.42, color: '#5f7fb8', boss: true, shield: 0.35, shieldDelay: 3 },
+    maeGeada: { name: 'Mãe-Geada', hp: 30, speed: 0.65, coins: 200, size: 0.52, color: '#cfe9ff', boss: true, freezeEvery: 7, freezeCount: 2, freezeTime: 4 },
+    coruja: { name: 'Coruja da Nevasca', hp: 34, speed: 0.6, coins: 280, size: 0.52, color: '#c9c4f5', boss: true, dashEvery: 6, dashTime: 1.1, dash: 3 },
+    inverno: { name: 'O Longo Inverno', hp: 42, speed: 0.6, coins: 0, size: 0.6, color: '#eef6ff', boss: true, freezeEvery: 8, freezeCount: 3, freezeTime: 4, phases: true },
   };
 
   // 40 rounds. Cada lado recebe a sua horda; mini chefes (5, 15, 25, 35) vêm no meio dela

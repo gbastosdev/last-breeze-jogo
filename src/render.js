@@ -42,6 +42,8 @@
       this.me = me;
       this.key = '';
       this.effects = [];
+      this.numbers = [];
+      this.casts = [0, 1].map(() => ({ age: 9, wait: 0 }));
       this.attacks = board.slots.map(() => 0);
       this.aims = board.slots.map(() => 0);
       this.born = board.slots.map(() => ({ id: 0, age: 9 }));
@@ -127,17 +129,163 @@
       }));
     }
 
-    addEvent(e) {
+    addEvent(e, sim) {
+      this.cheer(e, sim);
+      if (e.type === 'hit') return this.number(e);
       if (e.type === 'shot' || e.type === 'income' || e.type === 'trap') this.attacks[e.slot] = 1;
       if (e.type === 'shot') {
         const s = this.board.slots[e.slot];
         this.aims[e.slot] = Math.atan2(e.x - s.x, e.y - s.y);
       }
-      const jolt = { leak: 0.2, phase: 0.22, revive: 0.12, boom: 0.05 }[e.type] || (e.boss ? 0.2 : e.crit ? 0.04 : 0);
+      // As bombinhas não tremem a tela: tremida forte é só perigo.
+      const jolt = { leak: 0.35, phase: 0.22, revive: 0.12 }[e.type] || (e.type === 'kill' && e.boss ? 0.2 : 0);
       if (!this.calm) this.shake = Math.max(this.shake, jolt);
       const at = e.slot !== undefined ? { sx: this.board.slots[e.slot].x, sy: this.board.slots[e.slot].y } : {};
       const life = { shot: e.crit ? 0.6 : 0.26, trap: 0.35, boom: 0.4, kill: e.boss ? 1.1 : 0.5, leak: 0.8, summon: 0.35, merge: 0.6, income: 0.9, freeze: 0.5, phase: 0.8, gift: 0.8, ping: 2.2, twin: 1, revive: 0.8 }[e.type];
       if (life && this.effects.length < 260) this.effects.push({ life, age: 0, ...at, ...e });
+    }
+
+    // ---- Números de dano ----
+    number(e) {
+      // Golpes seguidos no mesmo inimigo somam num número só, que cresce.
+      const same = this.numbers.find((n) => n.id === e.id && n.age < 0.16 && !n.crit === !e.crit);
+      if (same) {
+        same.amount += e.amount;
+        same.age = 0.04;
+        return;
+      }
+      if (this.numbers.length >= 48) this.numbers.shift();
+      this.numbers.push({ ...e, age: 0, life: e.crit ? 1.05 : 0.75, side: Math.random() - 0.5 });
+    }
+
+    drawNumber(n) {
+      const { g, S } = this;
+      const k = n.age / n.life;
+      const punch = this.calm ? 1 : 1 + Math.max(0, 1 - n.age / 0.14) * 1.1;
+      const base = S * (0.5 + Math.min(0.36, Math.log10(1 + n.amount) * 0.11)) * (n.crit ? 1.55 : 1) * (n.owner === this.me ? 1 : 0.8);
+      const p = this.P(n.x, n.y, 0.9 + k * 0.9);
+      const x = p.x + n.side * S * 0.7;
+      g.globalAlpha = Math.max(0, Math.min(1, 2.4 - k * 2.4));
+      if (n.crit) {
+        g.beginPath();
+        for (let i = 0; i < 20; i++) {
+          const w = (i / 20) * TAU + 0.2;
+          const r = base * punch * (i % 2 ? 0.62 : 1.2);
+          g.lineTo(x + Math.cos(w) * r * 1.25, p.y - base * 0.35 + Math.sin(w) * r * 0.75);
+        }
+        g.closePath();
+        g.fillStyle = '#ffd21f';
+        g.fill();
+        g.lineWidth = base * 0.1;
+        g.strokeStyle = INK;
+        g.stroke();
+      }
+      const value = n.amount >= 10000 ? `${Math.round(n.amount / 1000)}k` : String(Math.round(n.amount));
+      this.text(n.crit ? value + '!' : value, x, p.y, base * punch, n.crit ? '#ff2d2d' : n.burn ? '#ff9a2e' : n.trap ? '#ffe04a' : '#ffffff');
+      g.globalAlpha = 1;
+    }
+
+    // Placa com o dano por segundo que a carta está causando agora.
+    meter(sim, ui) {
+      const { g, S } = this;
+      const size = Math.max(S * 0.25, 10 * Math.min(devicePixelRatio || 1, 1.75));
+      sim.units.forEach((u, i) => {
+        const dps = u && ui.dps.get(u.id);
+        if (!dps || dps < 1) return;
+        const s = this.board.slots[i];
+        const p = this.P(s.x, s.y + 0.42, TILE_TOP);
+        const value = `${dps >= 10000 ? Math.round(dps / 1000) + 'k' : Math.round(dps)}/s`;
+        g.font = `900 ${size}px "Arial Rounded MT Bold", "Trebuchet MS", sans-serif`;
+        const w = g.measureText(value).width + size * 0.7;
+        g.fillStyle = INK;
+        g.globalAlpha = 0.85;
+        g.beginPath();
+        g.roundRect(p.x - w / 2, p.y - size * 0.62, w, size * 1.24, size);
+        g.fill();
+        g.globalAlpha = 1;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = u.owner === this.me ? '#ffe27a' : '#d9d2ee';
+        g.fillText(value, p.x, p.y + size * 0.06);
+        g.textBaseline = 'alphabetic';
+      });
+    }
+
+    // ---- Passiva dos heróis ----
+    // O herói comemora quando a ajuda dele acabou de valer, no máximo de tantos em tantos segundos.
+    cheer(e, sim) {
+      if (!['wave', 'shot', 'income', 'summon', 'kill'].includes(e.type)) return;
+      const unit = e.slot !== undefined ? sim.units[e.slot] : null;
+      const owner = e.type === 'kill' ? e.owner : unit ? unit.owner : null;
+      sim.players.forEach((p, i) => {
+        const cast = this.casts[i];
+        if (e.type !== 'wave') {
+          const { help } = UB.HEROES[p.hero];
+          const fits = unit && (!help.tags || help.tags.includes(UB.CARDS[unit.type].tag));
+          const used = p.hero === 'tiao' ? e.type === 'summon'
+            : p.hero === 'capivara' ? e.type === 'income' || e.type === 'kill'
+              : p.hero === 'curupira' ? e.type === 'shot' && e.crit
+                : e.type === 'shot' && fits;
+          if (owner !== i || !used || cast.wait > 0) return;
+        }
+        cast.age = 0;
+        cast.wait = p.hero === 'tiao' ? 2.5 : 6;
+      });
+    }
+
+    castFx(sim, s, i, k, t) {
+      const e = this.engine;
+      const id = sim.players[i].hero;
+      const { help } = UB.HEROES[id];
+      const cards = sim.units.flatMap((u, n) => (u && u.owner === i && (!help.tags || help.tags.includes(UB.CARDS[u.type].tag)) ? [this.board.slots[n]] : []));
+      const fade = 1 - k;
+      const orb = (shape, color, x, up, y, size, tall = 1) => e.add(shape, color, [x, up, y], [size, size * tall, size], [0, t * 4, 0], 0.9);
+      // Faíscas em arco, do palanque até cada carta ajudada.
+      const beam = (shape, colors, size, high = 1.6) => cards.forEach((c, n) => {
+        for (let j = 0; j < 4; j++) {
+          const q = Math.min(1, Math.max(0, k * 1.7 - j * 0.09 - (n % 3) * 0.04));
+          if (q > 0 && q < 1) orb(shape, colors[(n + j) % colors.length], s.x + (c.x - s.x) * q, 1.4 - q * 0.9 + Math.sin(q * Math.PI) * high, s.y + (c.y - s.y) * q, size * (1 - j * 0.18));
+          else if (q >= 1 && !j) this.ringAt(c.x, c.y, 0.3 + k * 0.35, colors[0], fade, 0.3, 0.6);
+        }
+      });
+      const around = (count, radius, fn) => { for (let j = 0; j < count; j++) fn(j, (j / count) * TAU, radius); };
+      this.ringAt(s.x, s.y, 0.8 + k * 1.1, UB.HEROES[id].color, fade, 0.66, 1.4);
+      if (id === 'brasa') {
+        around(14, 0.7, (j, w, r) => orb('ball', ['#ff4f24', '#ff8a24', '#ffd23f'][j % 3], s.x + Math.cos(w) * r, 0.6 + ((k * 2 + j / 14) % 1) * 2, s.y + Math.sin(w) * r, 0.3 * fade, 1.6));
+        beam('ball', ['#ff6a24', '#ffc23a'], 0.24);
+      } else if (id === 'fole') {
+        for (let j = 0; j < 3; j++) this.ringAt(s.x, s.y, ((k * 2 + j / 3) % 1) * 2.6, j % 2 ? '#ffffff' : '#35e0a8', fade, 0.7, 0.7);
+        beam('gem', ['#35e0a8', '#ffffff', '#ffd23f'], 0.22);
+      } else if (id === 'capivara') {
+        for (let j = 0; j < 18; j++) {
+          const q = (k * 1.6 + j / 18) % 1;
+          orb('gem', j % 3 ? '#ffd23f' : '#ff9a2e', s.x + Math.cos(j * 2.4) * q * 1.3, 1.2 + Math.sin(q * Math.PI) * 1.6, s.y + Math.sin(j * 2.4) * q * 1.3, 0.24 * fade + 0.05, 1.3);
+        }
+      } else if (id === 'guara') {
+        this.ringAt(s.x, s.y, k * 9, '#9fe6ff', fade, 0.3, 0.8);
+        for (const m of sim.enemies.slice(0, 40)) orb('gem', '#c9f6ff', m.x, 0.9 + Math.sin(t * 8 + m.id) * 0.1, m.y, 0.2 * fade, 1.5);
+      } else if (id === 'tiao') {
+        for (let j = 0; j < 14; j++) {
+          const q = (k * 1.5 + j / 14) % 1;
+          orb('gem', j % 2 ? '#ff8a1f' : '#ffe27a', s.x + Math.cos(j * 2.4) * 0.8, 3 - q * 2.4, s.y + Math.sin(j * 2.4) * 0.8, 0.22 * fade + 0.04, 1.3);
+        }
+      } else if (id === 'luneta') {
+        around(8, 0.5 + k, (j, w, r) => orb('gem', '#fff6b0', s.x + Math.cos(w + t * 3) * r, 1.4 + Math.sin(w * 2 + t * 5) * 0.3, s.y + Math.sin(w + t * 3) * r, 0.24 * fade, 1.4));
+        for (const c of cards) this.ringAt(c.x, c.y, k * 1.5, '#8fb2ff', fade, 0.3, 0.5);
+      } else if (id === 'curupira') {
+        for (let j = 0; j < 20; j++) {
+          const w = j * 1.3 + t * 9;
+          const r = 0.35 + (j / 20) * 0.8;
+          e.add('orb', j % 4 ? '#5fd060' : '#ff8a24', [s.x + Math.cos(w) * r, 0.7 + (j / 20) * 2, s.y + Math.sin(w) * r], [0.24 * fade, 0.06, 0.13 * fade], [0, -w, 0.4], 0.6);
+        }
+        beam('orb', ['#5fd060', '#ffe04a'], 0.2, 1);
+      } else if (id === 'jaci') {
+        for (let j = -1; j <= 1; j++) e.add('box', j ? '#ffb52e' : '#fff0a0', [s.x + j * 0.4, 2.3 - k * 1.6, s.y + 0.7], [0.12 * fade + 0.02, 1.4 * fade, 0.08], [0, this.turn, 0.6], 1);
+        beam('cone', ['#ffb52e', '#2a1830'], 0.26, 0.9);
+      } else {
+        for (let j = 0; j < 5; j++) this.ringAt(s.x, s.y, 0.9 - j * 0.1, FLAGS[j], fade, 0.8 + ((k + j / 5) % 1) * 2, 0.8);
+        beam('orb', FLAGS, 0.24, 2.2);
+      }
     }
 
     // ---- Cenário fixo ----
@@ -288,6 +436,11 @@
         else b.age += dt;
       });
       this.effects = this.effects.filter((f) => (f.age += dt) < f.life);
+      this.numbers = this.numbers.filter((n) => (n.age += dt) < n.life);
+      for (const c of this.casts) {
+        c.age += dt;
+        c.wait -= dt;
+      }
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, h);
       g.lineJoin = g.lineCap = 'round';
@@ -317,8 +470,19 @@
       });
 
       // ---- Camada 2D ----
+      this.meter(sim, ui);
       for (const m of sim.enemies) this.bar(m);
       for (const x of this.effects) this.effect2d(x, x.age / x.life);
+      for (const n of this.numbers) this.drawNumber(n);
+      this.board.heroes.forEach((s, i) => {
+        const c = sim.players[i] && this.casts[i];
+        if (!c || c.age >= 1.4) return;
+        const p = this.P(s.x, s.y, 2.7 + c.age * 0.25);
+        const shout = { brasa: '+Dano!', fole: '+Ritmo!', capivara: '+Brasas!', guara: 'Lentidão!', tiao: 'Desconto!', luneta: '+Alcance!', curupira: 'Crítico!', jaci: 'Caçada!', aurora: 'Arraial!' }[sim.players[i].hero];
+        g.globalAlpha = Math.min(1, (1.4 - c.age) * 3);
+        this.text(shout, p.x, p.y, this.S * (0.46 + Math.max(0, 0.2 - c.age) * 1.5), UB.HEROES[sim.players[i].hero].color);
+        g.globalAlpha = 1;
+      });
       // O ar de cada mapa: neve cai, fagulhas sobem e vaga-lumes piscam.
       if (T.air !== null) {
         g.fillStyle = { brasa: '#ff9a3acc', vagalume: '#fff08a' }[T.air] || '#ffffffcc';
@@ -413,7 +577,17 @@
 
     hero(sim, s, i, t) {
       const e = this.engine;
-      e.group([s.x, 0.63, s.y], [0, this.turn, 0], 1.1, () => UB.model.unit(e, sim.players[i].hero, t));
+      const id = sim.players[i].hero;
+      const c = this.casts[i];
+      const k = Math.min(1, c.age / 1.4);
+      const on = k < 1 && !this.calm ? Math.sin(k * Math.PI) : 0;
+      // Cada herói se mexe de um jeito: uns pulam, uns giram, uns gingam.
+      const hop = on * ({ jaci: 1, tiao: 0.7, capivara: 0.3, brasa: 0.5 }[id] ?? 0.4) * (id === 'capivara' || id === 'tiao' ? Math.abs(Math.sin(k * Math.PI * 4)) : 1);
+      const spin = on && ['curupira', 'aurora', 'brasa'].includes(id) ? Math.min(1, k * 1.6) * TAU : 0;
+      const sway = id === 'fole' || id === 'guara' ? Math.sin(k * Math.PI * 6) * 0.3 * on : 0;
+      const grow = 1.1 + on * 0.4;
+      e.group([s.x, 0.63 + hop, s.y], [0, this.turn + spin, sway], [grow * (1 + sway * 0.4), grow, grow], () => UB.model.unit(e, id, t, on));
+      if (k < 1) this.castFx(sim, s, i, k, t);
       if (sim.players.length > 1) e.add('gem', OWNER[i], [s.x, 2.15 + Math.sin(t * 3 + i) * 0.05, s.y], [0.2, 0.3, 0.2], [0, t * 2, 0], 0.5, 1);
     }
     trap(o, t) {
@@ -529,9 +703,6 @@
       } else if (f.type === 'leak') {
         const p = this.P(this.board.fire.x, this.board.fire.y, 1.6 + k * 0.6);
         this.text('-' + f.lost, p.x, p.y, S * 0.6, '#ff5a4a');
-      } else if (f.type === 'shot' && f.crit) {
-        const p = this.P(f.x, f.y, 1 + k * 0.4);
-        this.text('CRÍTICO!', p.x, p.y, S * 0.32, '#ffe04a');
       } else if (f.type === 'twin') {
         const p = this.P(f.x, f.y, 1 + k * 0.4);
         this.text('Derrubem o irmão!', p.x, p.y, S * 0.34, '#ff8aa0');
@@ -558,12 +729,9 @@
       if (f.type === 'shot') this.shot(f, k);
       else if (f.type === 'trap') e.add('orb', '#ffd23f', [f.sx + (f.x - f.sx) * k, 0.6 + Math.sin(k * Math.PI) * 0.9 - k * 0.5, f.sy + (f.y - f.sy) * k], [0.2, 0.2, 0.2], null, 0.5);
       else if (f.type === 'boom') {
-        e.target('clear').alpha = 0.75 * (1 - k);
-        const r = f.radius * 2 * (0.4 + k * 0.7);
-        e.add('ball', '#ff9a2e', [f.x, 0.2, f.y], [r, r * 0.7, r], null, 1);
-        e.alpha = 1;
-        e.target('live');
-        burst(f.x, f.y, 0.2, 10, f.radius * 1.3, 0.16, FLAGS);
+        // Estalo de festa: estrelinhas coloridas, sem clarão.
+        this.ringAt(f.x, f.y, f.radius * (0.3 + k * 0.8), '#ffe04a', 1 - k, 0.15, 0.5);
+        burst(f.x, f.y, 0.2, 14, f.radius * 1.3, 0.16, FLAGS);
       } else if (f.type === 'kill') {
         const s = UB.ENEMIES[f.enemy].size * 2 * (1 - k);
         e.group([f.x, Math.sin(k * Math.PI) * (f.boss ? 1.2 : 0.7), f.y], [k * 3, k * 6, 0], Math.max(0.01, s), () => UB.model.monster(e, f.enemy, 0, f.phase));

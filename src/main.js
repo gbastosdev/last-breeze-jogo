@@ -65,6 +65,8 @@
     renderer.setBoard(sim.board, me);
     Object.assign(ui, { hover: null, selected: null, drag: null, waiting: [], ping: false, info: null });
     queueKey = waveKey = '';
+    ui.dps = new Map();
+    history.length = 0;
     pending = waited = 0;
     const other = sim.players[1 - me];
     $('parceiro').hidden = !other;
@@ -98,7 +100,7 @@
       if (link.relayed) text += ` A conexão usou ${Math.round((await link.route()).bytes / 1024)} KB do servidor de repasse até agora.`;
     }
     // Deixa a última animação aparecer antes do painel.
-    setTimeout(() => { if (sim === ended) showLoot(won ? 'A brasa resistiu' : 'A fogueira se apagou', text, loot); }, won ? 1900 : 1100);
+    setTimeout(() => { if (sim === ended) showLoot(won ? 'A brasa resistiu' : 'A fogueira se apagou', text, loot, ended); }, won ? 1900 : 1100);
   }
 
   // ---- Sala com o amigo ----
@@ -275,7 +277,23 @@
   const byRarity = (ids, defs) => ids.slice().sort((a, b) => UB.progress.owned(b) - UB.progress.owned(a) || UB.RARITY_IDS.indexOf(defs[a].rarity) - UB.RARITY_IDS.indexOf(defs[b].rarity));
 
   // Recompensa da partida: de onde veio e o que saiu.
-  function showLoot(title, text, loot) {
+  // Placar do fim: quanto cada jogador bateu, carta por carta.
+  function scoreboard(ended) {
+    const box = el('div', 'placar');
+    const number = (n) => Math.round(n).toLocaleString('pt-BR');
+    const order = ended.players.map((_, i) => i).sort((a, b) => (a === me ? -1 : b === me ? 1 : 0));
+    for (const i of order) {
+      const { total, cards } = ended.stats[i];
+      const rows = Object.entries(cards).sort((a, b) => b[1] - a[1]);
+      const who = i === me ? 'Você' : helper ? 'Ajudante' : 'Parceiro';
+      const table = el('table', '', `<caption>${who} <small>${UB.HEROES[ended.players[i].hero].name}</small></caption><thead><tr><th>Unidade</th><th>Dano</th><th>Parte</th></tr></thead><tbody>${rows.map(([id, n], r) => `<tr${r ? '' : ' class="topo"'}><td>${UB.CARDS[id].name}${r ? '' : ' <em>bateu mais</em>'}</td><td>${number(n)}</td><td>${Math.round((100 * n) / total)}%</td></tr>`).join('') || '<tr><td colspan="3">Sem dano</td></tr>'}</tbody><tfoot><tr><td>Total</td><td>${number(total)}</td><td></td></tr></tfoot>`);
+      if (ended.players.length > 1) table.style.setProperty('--cor', i ? '#ff7fb0' : '#35c9ae');
+      box.append(table);
+    }
+    return box;
+  }
+
+  function showLoot(title, text, loot, ended) {
     running = false;
     const panel = $('painel');
     panel.className = 'premio';
@@ -293,7 +311,7 @@
       UB.portrait(node.querySelector('canvas'), o.id);
       list.append(node);
     });
-    panel.replaceChildren(el('h1', '', title), el('p', '', text), sum, list, button('Ver minha coleção', 'principal', () => menu(...HOME)));
+    panel.replaceChildren(el('h1', '', title), el('p', '', text), scoreboard(ended), sum, list, button('Ver minha coleção', 'principal', () => menu(...HOME)));
     panel.scrollTop = 0;
   }
 
@@ -548,7 +566,9 @@
     if (!unit) return setText('fichaTexto', `${def.passive}.`);
     const s = sim.statsOf(info.slot);
     const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 100 ? 1 : 0 });
-    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(s.dps)];
+    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(ui.dps.get(unit.id) || 0)];
+    $('fichaLinhaTotal').hidden = !!(s.coins || s.boost);
+    setText('fichaTotal', number(Math.round(unit.dealt || 0)));
     setText('fichaRotulo', label);
     setText('fichaForca', value);
     $('fichaLinhaTempo').hidden = !s.wait;
@@ -559,8 +579,9 @@
   }
   function handleEvents() {
     for (const e of sim.events) {
-      renderer.addEvent(e);
+      renderer.addEvent(e, sim);
       UB.audio.play(e);
+      if (e.type === 'leak' && sim.lives > 0) notice('Passou um! Última chance');
       if (e.type === 'wave' && e.wave === 1) {
         const now = sim;
         notice(UB.THEMES[sim.board.theme]);
@@ -572,6 +593,20 @@
       if (e.type === 'won' || e.type === 'lost') finish(e.type === 'won');
     }
     sim.events.length = 0;
+  }
+
+  // Dano por segundo de verdade: o que cada carta causou nos últimos 5 segundos de jogo.
+  const history = [];
+  function measure() {
+    const last = history[history.length - 1];
+    if (last && sim.time - last.time < 0.5) return;
+    const now = { time: sim.time, dealt: new Map(sim.units.filter(Boolean).map((u) => [u.id, u.dealt || 0])) };
+    history.push(now);
+    while (history.length > 11) history.shift();
+    for (const [id, dealt] of now.dealt) {
+      const from = history.find((h) => h.dealt.has(id));
+      ui.dps.set(id, (dealt - from.dealt.get(id)) / Math.max(1, now.time - from.time));
+    }
   }
 
   function advance(dt) {
@@ -607,6 +642,7 @@
     if (ui.drag && !mine(ui.drag.slot)) ui.drag = null;
     ui.waiting = ui.waiting.filter((o) => !sim.units[o.slot] && sim.tick < o.until);
     handleEvents();
+    measure();
     updateHud();
     renderer.draw(sim, ui, running ? dt : 0);
     requestAnimationFrame(frame);

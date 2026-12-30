@@ -35,6 +35,8 @@
       this.log = [];
       this.nextId = 1;
       this.kills = 0;
+      // Dano de verdade causado por jogador e por carta, para o placar do fim.
+      this.stats = players.map(() => ({ total: 0, cards: {} }));
       this.players = players.map((p) => ({
         deck: p.deck.slice(), hero: p.hero, levels: p.levels || {}, coins: R.startCoins,
         summons: 0, queue: [], last: null, streak: 0,
@@ -254,9 +256,25 @@
       return enemy.crackLeft > 0 ? armor * (1 - UB.CARDS.fornalha.crack) : armor;
     }
 
-    hit(enemy, damage, pierce) {
-      if (enemy.dead) return;
+    // Só conta o que saiu da vida ou do escudo: golpe maior que o inimigo não vale mais.
+    tally(unit, amount) {
+      if (!unit || !(amount > 0)) return;
+      unit.dealt = (unit.dealt || 0) + amount;
+      const s = this.stats[unit.owner];
+      s.total += amount;
+      s.cards[unit.type] = (s.cards[unit.type] || 0) + amount;
+    }
+
+    // Número que salta na tela. Não muda nada no jogo.
+    pop(enemy, amount, unit, extra) {
+      if (unit && amount >= 1) this.emit('hit', { id: enemy.id, x: enemy.x, y: enemy.y, amount, owner: unit.owner, boss: !!UB.ENEMIES[enemy.type].boss, ...extra });
+    }
+
+    hit(enemy, damage, pierce, unit, extra) {
+      if (enemy.dead) return 0;
       let left = (pierce ? damage : damage * (1 - this.armorOf(enemy))) * (enemy.markLeft > 0 ? 1 + enemy.mark : 1);
+      const dealt = Math.min(left, enemy.hp + enemy.shield);
+      this.tally(unit, dealt);
       enemy.sinceHit = 0;
       if (enemy.shield > 0) {
         const absorbed = Math.min(enemy.shield, left);
@@ -266,6 +284,8 @@
       enemy.hp -= left;
       if (enemy.hp <= 0) this.kill(enemy);
       else if (UB.ENEMIES[enemy.type].phases) this.updatePhase(enemy);
+      if (extra !== false) this.pop(enemy, dealt, unit, extra);
+      return dealt;
     }
 
     updatePhase(enemy) {
@@ -294,7 +314,7 @@
       // No co-op, cada jogador recebe pelo seu lado da trilha.
       const owner = enemy.lane % this.players.length;
       this.players[owner].coins += Math.round(def.coins * (1 + UB.RULES.coinGrowth * (enemy.wave - 1)) * (1 + this.heroBonus(owner, 'coins')));
-      this.emit('kill', { x: enemy.x, y: enemy.y, enemy: enemy.type, phase: enemy.phase, color: def.color, boss: !!def.boss });
+      this.emit('kill', { owner, x: enemy.x, y: enemy.y, enemy: enemy.type, phase: enemy.phase, color: def.color, boss: !!def.boss });
       for (let i = 0; i < (def.splitCount || 0); i++) this.spawnEnemy(def.splitInto, enemy.wave, Math.max(0, enemy.dist - 0.35 * i), enemy.lane);
     }
 
@@ -321,6 +341,7 @@
     }
 
     applyEffects(e, def, unit, power) {
+      if (def.burn && !(e.burnLeft > 0 && e.burn > def.burn * power)) e.burnBy = unit;
       const up = unit.level - 1;
       const { boss } = UB.ENEMIES[e.type];
       e.struck = this.time;
@@ -379,8 +400,12 @@
         const { boss, twin } = UB.ENEMIES[e.type];
         const extra = boss ? bossUp : 1;
         this.applyEffects(e, def, unit, power * extra);
-        this.hit(e, damage * extra, def.pierce);
-        if (def.execute && !e.dead && !boss && !twin && e.hp < e.maxHp * def.execute) this.kill(e);
+        this.hit(e, damage * extra, def.pierce, unit, { crit });
+        if (def.execute && !e.dead && !boss && !twin && e.hp < e.maxHp * def.execute) {
+          this.tally(unit, e.hp + e.shield);
+          this.pop(e, e.hp + e.shield, unit, { crit: true });
+          this.kill(e);
+        }
         if (def.bounty && e.dead) {
           const coins = Math.round(def.bounty * unit.level * this.cardPower(unit));
           this.players[unit.owner].coins += coins;
@@ -407,7 +432,7 @@
       }
       if (!spots.length) return false;
       const spot = spots[Math.floor(this.random() * spots.length)];
-      this.traps.push({ ...spot, unit: unit.id, level: unit.level, damage: def.damage * power, bossUp: 1 + this.heroHelp(unit, 'boss'), radius: def.trap, left: def.trapLife, arm: 0.35 });
+      this.traps.push({ ...spot, by: unit, unit: unit.id, level: unit.level, damage: def.damage * power, bossUp: 1 + this.heroHelp(unit, 'boss'), radius: def.trap, left: def.trapLife, arm: 0.35 });
       this.emit('trap', { slot, x: spot.x, y: spot.y });
       return true;
     }
@@ -419,7 +444,7 @@
         if (t.arm > 0 || !this.enemies.some((e) => !e.dead && UB.len(e.x - t.x, e.y - t.y) < 0.35)) continue;
         for (const e of this.enemies.filter((o) => !o.dead && UB.len(o.x - t.x, o.y - t.y) <= t.radius)) {
           e.struck = this.time;
-          this.hit(e, t.damage * (UB.ENEMIES[e.type].boss ? t.bossUp : 1), false);
+          this.hit(e, t.damage * (UB.ENEMIES[e.type].boss ? t.bossUp : 1), false, t.by, { trap: true });
         }
         t.left = 0;
         this.emit('boom', { x: t.x, y: t.y, radius: t.radius });
@@ -460,7 +485,15 @@
         if (e.dead) continue;
         const def = UB.ENEMIES[e.type];
         // O fogo ignora armadura.
-        if (e.burnLeft > 0) this.hit(e, e.burn * Math.min(dt, e.burnLeft), true);
+        // Os números da queimadura saem juntos, de meio em meio segundo.
+        if (e.burnLeft > 0) {
+          e.burnSum = (e.burnSum || 0) + this.hit(e, e.burn * Math.min(dt, e.burnLeft), true, e.burnBy, false);
+          e.burnTime = (e.burnTime || 0) + dt;
+          if (e.dead || e.burnTime >= 0.5 || e.burnLeft <= dt) {
+            this.pop(e, e.burnSum, e.burnBy, { burn: true });
+            e.burnSum = e.burnTime = 0;
+          }
+        }
         if (e.dead) continue;
         for (const key of ['slowLeft', 'stunLeft', 'stunGuard', 'pushGuard', 'markLeft', 'burnLeft', 'crackLeft']) e[key] = Math.max(0, e[key] - dt);
         let speed = e.stunLeft > 0 ? 0 : def.speed * pace * (e.slowLeft > 0 ? 1 - e.slow : 1);
@@ -499,8 +532,9 @@
         }
         if (e.dist >= this.board.lanes[e.lane].length) {
           e.dead = true;
-          this.lives = Math.max(0, this.lives - def.leak);
-          this.emit('leak', { lost: Math.min(def.leak, UB.RULES.lives) });
+          // Qualquer um que passa, até chefe, gasta uma chance.
+          this.lives = Math.max(0, this.lives - 1);
+          this.emit('leak', { lost: 1 });
         }
       }
     }
