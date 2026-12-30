@@ -1,19 +1,27 @@
-// Gera um tabuleiro novo a cada semente: duas entradas em lados opostos,
-// trilhas que se encontram e seguem juntas até uma fogueira só.
+// Gera um tabuleiro a cada semente: escolhe um dos cenários e varia um pouco as curvas.
+// Sempre duas entradas em lados opostos, trilhas que se encontram e seguem juntas até uma fogueira só.
 // A mesma semente dá o mesmo tabuleiro em qualquer navegador, então pela rede só passa a semente.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
   const ROW = Math.sqrt(3) / 2;
   const COLS = 15;
   const ROWS = 9;
-  UB.THEMES = { neve: 'Vila Nevada', lago: 'Lago Gelado', serra: 'Serra dos Cristais', mata: 'Mata Verde', sertao: 'Sertão', praia: 'Praia da Jangada', vulcao: 'Boca do Vulcão', noite: 'Noite de Festa' };
-  UB.THEME_IDS = Object.keys(UB.THEMES);
-  // Formatos: quanto do caminho as duas hordas andam juntas, em casas.
-  const FORMS = [
-    { name: 'Encontro', pace: 1, tail: [4, 7], gap: [2.6, 5.5], rows: [3, 6] },
-    { name: 'Duas Frentes', pace: 0.94, tail: [3, 3], gap: [1.7, 2.1], rows: [2, 3] },
-    { name: 'Longa Descida', pace: 1, tail: [8, 10], gap: [4, 7.5], rows: [5, 7] },
+  // Cada cenário tem o seu próprio desenho. Só a metade esquerda é descrita (coluna, linha):
+  // a direita é o espelho, então os dois lados ficam justos. via: por onde a trilha passa;
+  // meet: onde as duas se juntam; fire: a fogueira; block: enfeites grandes onde não dá para pôr carta.
+  const MAPS = [
+    { id: 'neve', name: 'Snow Village', entry: [0, 7], via: [[4, 7], [2, 4], [4, 2]], meet: [7, 2], fire: [7, 0], pace: 0.72, kind: 'houses', block: [[2, 2], [1, 2], [6, 6], [7, 6]] },
+    { id: 'lago', name: 'Frozen Lake', entry: [0, 1], via: [[3, 1], [2, 5], [3, 7]], meet: [7, 6], fire: [7, 8], pace: 0.73, kind: 'water', block: [[5, 2], [6, 2], [7, 2], [4, 3], [5, 3], [6, 3], [5, 4], [6, 4], [7, 4], [6, 1]] },
+    { id: 'serra', name: 'Crystal Range', entry: [0, 8], via: [[3, 6], [1, 3], [5, 2]], meet: [7, 2], fire: [7, 0], pace: 0.73, kind: 'crystal', block: [[1, 2], [2, 1], [6, 5], [7, 6]] },
+    { id: 'mata', name: 'Deep Woods', entry: [0, 1], via: [[4, 1], [4, 2], [2, 6], [4, 7]], meet: [7, 6], fire: [7, 4], pace: 0.82, kind: 'forest', block: [[1, 3], [2, 3], [1, 4], [6, 1], [7, 0]] },
+    { id: 'sertao', name: 'Dry Backlands', entry: [1, 8], via: [[1, 3], [4, 2], [5, 2]], meet: [7, 2], fire: [7, 0], pace: 0.7, kind: 'cactus', block: [[5, 5], [6, 5], [7, 5], [5, 6], [6, 6], [6, 7]] },
+    { id: 'praia', name: 'Raft Beach', entry: [0, 4], via: [[1, 1], [3, 1], [2, 6], [4, 6]], meet: [7, 6], fire: [7, 8], pace: 0.74, kind: 'water', block: [[5, 0], [6, 0], [7, 0], [6, 1], [6, 2], [7, 2], [0, 8], [1, 8], [0, 7], [0, 0]] },
+    { id: 'vulcao', name: 'Volcano Mouth', entry: [0, 0], via: [[4, 2], [3, 4], [5, 6]], meet: [7, 4], fire: [7, 8], pace: 0.89, kind: 'lava', block: [[7, 0], [7, 1], [6, 1], [7, 2], [1, 6], [2, 6], [1, 7], [2, 7]] },
+    { id: 'noite', name: 'Festival Night', entry: [0, 7], via: [[2, 4], [4, 2]], meet: [7, 2], fire: [7, 8], pace: 0.87, kind: 'houses', block: [[4, 5], [4, 6], [3, 7], [2, 0]] },
   ];
+  UB.MAPS = MAPS;
+  UB.THEMES = Object.fromEntries(MAPS.map((m) => [m.id, m.name]));
+  UB.THEME_IDS = MAPS.map((m) => m.id);
   // Quanto a velocidade acompanha a cobertura das casas: trilha mais defendida, inimigo mais rápido.
   UB.PACE = [0.26, 0.087];
   // Math.hypot e ** podem variar entre navegadores; raiz e produto dão sempre o mesmo bit.
@@ -67,57 +75,52 @@
     return route(from, to, new Map(path.map((k) => [k, 1])), out);
   }
 
-  function attempt(random, form) {
-    const int = (a, b) => a + Math.floor(random() * (b - a + 1));
-    const cost = new Map(cells.map((k) => [k, int(1, 9)]));
-    // Fogueira no alto do centro: os palanques ficam atrás dela e cada metade do campo é de um jogador.
-    const fire = id(int(5, 9), int(0, 1));
-    const meet = id(int(5, 9), int(...form.rows));
-    if (far(fire, meet) < form.gap[0] || far(fire, meet) > form.gap[1]) return null;
-    const tail = tidy(route(meet, fire, cost, new Set()));
-    if (tail.length < form.tail[0] || tail.length > form.tail[1]) return null;
+  // Espelho na grade: linhas ímpares estão meia casa para a direita.
+  const flip = ([c, r]) => [COLS - 1 - (r & 1) - c, r];
 
-    // No encontro, os três braços ficam a 120 graus um do outro.
-    const ring = around(meet);
-    const k = ring.indexOf(tail[1]);
-    const arms = [ring[(k + 2) % 6], ring[(k + 4) % 6]];
-    if (spot(arms[0]).x > spot(arms[1]).x || (spot(arms[0]).x === spot(arms[1]).x && random() < 0.5)) arms.reverse();
-    if (!arms.every(inside)) return null;
-    const down = random() < 0.5;
-    const high = () => int(0, 3);
-    const low = () => int(5, 8);
-    const [ra, rb] = down ? [low(), high()] : [high(), low()];
-    const entries = [id(0, ra), id(COLS - 1 - (rb & 1), rb)];
-    const blocked = new Set();
-    const shut = (path) => { for (const p of path) for (const n of [p, ...around(p)]) blocked.add(n); };
-    shut(tail);
+  function attempt(random, map, wiggle) {
+    const int = (a, b) => a + Math.floor(random() * (b - a + 1));
+    const cost = new Map(cells.map((k) => [k, 10 + int(0, 3)]));
+    const fire = id(...map.fire);
+    const meet = id(...map.meet);
+    const block = new Set([...map.block, ...map.block.map(flip)].map(([c, r]) => id(c, r)));
+    const tail = route(meet, fire, cost, block);
+    if (!tail) return null;
     const lanes = [];
-    for (const i of random() < 0.5 ? [0, 1] : [1, 0]) {
-      const block = new Set(blocked);
-      if (!lanes[1 - i]) for (const n of [arms[1 - i], ...around(arms[1 - i])]) block.add(n);
-      block.delete(arms[i]);
-      const via = cells[int(0, cells.length - 1)];
-      if (i === (spot(via).x < COLS / 2 ? 1 : 0)) return null; // cada trilha passeia no seu lado
-      if (block.has(via) || block.has(entries[i])) return null;
-      const one = route(entries[i], via, cost, block);
-      const two = one && route(via, arms[i], cost, block);
-      if (!two) return null;
-      lanes[i] = tidy([...one, ...two], entries[i], arms[i]);
-      if (!lanes[i]) return null;
-      // A trilha entra de fora para dentro: atrás do portal não pode haver casa.
-      const wheel = around(entries[i]);
-      if (inside(wheel[(wheel.indexOf(lanes[i][1]) + 3) % 6])) return null;
-      shut(lanes[i]);
+    for (const i of [0, 1]) {
+      // As curvas balançam uma casa para cada lado, e cada lado balança por conta própria.
+      const move = ([c, r]) => id(c + (wiggle ? int(-1, 1) : 0), r + (wiggle ? int(-1, 1) : 0));
+      const side = i ? flip : (p) => p;
+      // A entrada só sobe ou desce: fica sempre no seu canto.
+      const [ec, er] = map.entry;
+      const enter = side([ec, er + (wiggle ? int(-1, 1) : 0)]);
+      const stops = [id(...enter), ...map.via.map((p) => move(side(p))), meet];
+      // A entrada fica na borda do seu lado.
+      if (!inside(stops[0])) stops[0] = id(...side(map.entry));
+      const taken = new Set([...block, ...tail, ...(lanes[0] || [])]);
+      taken.delete(meet);
+      let path = [stops[0]];
+      for (let n = 1; n < stops.length; n++) {
+        if (!inside(stops[n]) || taken.has(stops[n])) return null;
+        const part = route(path[path.length - 1], stops[n], cost, new Set([...taken, ...path.slice(0, -1)]));
+        if (!part) return null;
+        path = [...path, ...part.slice(1)];
+      }
+      path = tidy(path, stops[0], meet);
+      if (!path) return null;
+      lanes.push(path);
     }
-    const size = lanes.map((l) => l.length + tail.length);
-    if (Math.min(...size) < 14 || Math.max(...size) > 23 || Math.abs(size[0] - size[1]) > 1) return null;
+    const size = lanes.map((l) => l.length + tail.length - 1);
+    if (Math.min(...size) < 14 || Math.abs(size[0] - size[1]) > 1 || tail.length < 3) return null;
+    // Atrás de cada portal não pode sobrar casa.
+    const behind = new Set(lanes.map((l) => { const wheel = around(l[0]); return wheel[(wheel.indexOf(l[1]) + 3) % 6]; }));
 
     // Palanques dos heróis: maiores que uma casa, então nada pode encostar neles.
     const trail = new Set([...tail, ...lanes[0], ...lanes[1]]);
     const near = [];
     for (let r = -2; r <= ROWS; r++) for (let c = -1; c <= COLS; c++) {
       const n = id(c, r);
-      if (far(n, fire) > 3.6 || trail.has(n) || around(n).some((o) => trail.has(o))) continue;
+      if (far(n, fire) > 3.6 || trail.has(n) || block.has(n) || around(n).some((o) => trail.has(o) || block.has(o))) continue;
       const f = spot(fire);
       // Atrás da fogueira é melhor: na frente, o herói tampa cartas.
       near.push([n, far(n, fire) + (spot(n).y > f.y ? 1.7 : 0) + (inside(n) ? 1.5 : 0)]);
@@ -127,23 +130,21 @@
     for (const [a, x] of near) for (const [b, y] of near) {
       if (x + y < least && spot(a).x <= spot(b).x && a !== b && far(a, b) > 1.9) [heroes, least] = [[a, b], x + y];
     }
-    if (!heroes) return null;
+    if (!heroes) heroes = [id(5, -2), id(9, -2)]; // fogueira no meio do campo: heróis atrás de tudo
     const taken = new Set(heroes.flatMap((n) => [n, ...around(n)]));
     // Todo o terreno perto das trilhas vira casa, em áreas inteiras. A metade esquerda é de um, a direita do outro.
     const path = [...trail];
-    const land = cells.filter((n) => !trail.has(n) && !taken.has(n)).map((n) => ({ n, ...spot(n), near: Math.min(...path.map((o) => far(n, o))) }))
+    const land = cells.filter((n) => !trail.has(n) && !taken.has(n) && !block.has(n) && !behind.has(n) && far(n, fire) > 0.9).map((n) => ({ n, ...spot(n), near: Math.min(...path.map((o) => far(n, o))) }))
       .filter((o) => o.near < 2.4).sort((a, b) => a.x - b.x || a.y - b.y);
     const half = land.length >> 1;
     if (half < 30) return null;
     // Se sobrar uma, sai a mais longe da trilha entre as da divisa.
     if (land.length % 2) land.splice(half, 1);
     const sides = [land.slice(0, half), land.slice(half)];
-    // Trilha de cada um quase toda no próprio lado, e os dois lados igualmente bons para defender.
-    const border = (sides[0][half - 1].x + sides[1][0].x) / 2;
-    if (lanes.some((l, i) => l.filter((n) => (spot(n).x < border) === (i === 0)).length < l.length * 0.8)) return null;
     const value = sides.map((s) => s.reduce((sum, o) => sum + path.filter((n) => UB.len(spot(n).x - o.x, spot(n).y - o.y) <= 2.2).length, 0));
     if (Math.min(...value) < Math.max(...value) * 0.88) return null;
-    const slots = sides.flatMap((s, i) => s.map((o) => [o.n, i])).sort((a, b) => a[0] - b[0]);    return { paths: lanes.map((l) => [...l, ...tail]), shared: tail.length, slots, heroes, fire, form: form.name, theme: UB.THEME_IDS[int(0, UB.THEME_IDS.length - 1)] };
+    const slots = sides.flatMap((s, i) => s.map((o) => [o.n, i])).sort((a, b) => a[0] - b[0]);
+    return { paths: lanes.map((l) => [...l, ...tail.slice(1)]), shared: tail.length, slots, heroes, fire, block: [...block] };
   }
 
   // Arredonda as curvas cortando os cantos.
@@ -193,15 +194,16 @@
     const key = `${seed}/${players}`;
     if (boards.has(key)) return boards.get(key);
     const random = UB.rng(seed ^ 0x5bd1e995);
+    const map = UB.MAPS[Math.floor(random() * UB.MAPS.length)];
     let plan = null;
-    const form = FORMS[Math.floor(random() * FORMS.length)];
-    while (!plan) plan = attempt(random, form);
+    // Se o balanço não der um desenho bom, usa o desenho sem balanço.
+    for (let n = 0; !plan && n < 400; n++) plan = attempt(random, map, n < 300);
     const lanes = plan.paths.map(lane);
     const slots = plan.slots.map(([n, owner]) => ({ ...spot(n), owner: players > 1 ? owner : 0 }));
     const cover = coverage(slots, lanes);
     const all = [...slots, ...lanes.flatMap((l) => l.points)];
     const board = {
-      seed, theme: plan.theme, form: plan.form, paths: plan.paths, shared: plan.shared, cover, pace: (UB.PACE[0] + UB.PACE[1] * cover) * form.pace, slots, lanes, fire: spot(plan.fire), players,
+      seed, theme: map.id, form: map.id, kind: map.kind, block: plan.block.map(spot), paths: plan.paths, shared: plan.shared, cover, pace: (UB.PACE[0] + UB.PACE[1] * cover) * (map.pace || 1), slots, lanes, fire: spot(plan.fire), players,
       heroes: plan.heroes.map(spot).slice(0, players),
       minX: Math.min(...all.map((p) => p.x)) - 0.5, maxX: Math.max(...all.map((p) => p.x)) + 0.5,
       minY: Math.min(...all.map((p) => p.y)), maxY: Math.max(...all.map((p) => p.y)),

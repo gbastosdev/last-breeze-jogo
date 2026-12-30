@@ -53,9 +53,9 @@
       };
       ws.onclose = (e) => {
         if (this.ws !== ws || this.done) return;
-        if (e.code === 4010) return this.fail('O servidor está cheio agora. Tente daqui a pouco.');
-        if ([4001, 4003, 4012, 4020].includes(e.code)) return this.fail('O Metered recusou a chave do jogo.');
-        if (++this.tries > (this.seen ? 10 : 3)) return this.fail('Não consegui falar com o servidor. Confira sua internet e a chave do Metered.');
+        if (e.code === 4010) return this.fail('The server is full right now. Try again shortly.');
+        if ([4001, 4003, 4012, 4020].includes(e.code)) return this.fail('Metered rejected the game key.');
+        if (++this.tries > (this.seen ? 10 : 3)) return this.fail('Could not reach the server. Check your internet and the Metered key.');
         this.retry = setTimeout(() => this.connect(), Math.min(8000, 700 * 2 ** this.tries));
       };
     }
@@ -75,8 +75,8 @@
       } else if (m.type === 'presence' && m.channel === this.channel) this.presence(m);
       else if (m.type === 'message' && m.channel === this.channel && m.data) this.message(m.from, m.data);
       else if (m.type === 'error') {
-        if (m.code === 'over_message_quota') this.fail('A cota grátis do Metered deste mês acabou.');
-        else if (/not_authorized|not_permitted|invalid_channel/.test(m.code)) this.fail('A chave do Metered não permite as salas do jogo (brasa-*).');
+        if (m.code === 'over_message_quota') this.fail('This month’s free Metered quota is used up.');
+        else if (/not_authorized|not_permitted|invalid_channel/.test(m.code)) this.fail('The Metered key does not allow the game rooms (brasa-*).');
       }
     }
     presence(m) {
@@ -95,14 +95,14 @@
         this.seen = true;
         if (this.host) this.on.code(this.code);
         else if (others.length) this.knock();
-        else this.on.status('Ninguém nesta sala ainda. Confira o código ou espere seu amigo voltar.');
+        else this.on.status('Nobody in this room yet. Check the code or wait for your friend.');
       } else if (!this.host && others.length && !this.link) this.knock();
     }
     knock() {
-      this.on.status('Sala encontrada. Conectando...');
+      this.on.status('Room found. Connecting...');
       this.say({ k: 'oi' });
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.fail('Não deu para conectar. A sala pode estar ocupada; peça outra ao seu amigo.'), 45000);
+      this.timer = setTimeout(() => this.fail('Could not connect. The room may be busy; ask your friend for another.'), 45000);
     }
 
     async message(from, data) {
@@ -111,7 +111,7 @@
           this.other = from;
           this.call(false);
         } else if (data.k === 'a' && from === this.other && this.link) {
-          try { await this.link.finish(String(data.c)); } catch { this.on.status('Resposta inválida. Peça para seu amigo entrar de novo.'); }
+          try { await this.link.finish(String(data.c)); } catch { this.on.status('Invalid reply. Ask your friend to join again.'); }
         }
       } else if (data.k === 'o' && data.to === this.id) {
         const link = this.makeLink(data.r ? this.servers : onlyStun(this.servers));
@@ -123,7 +123,7 @@
     }
     // Só quem abre a sala reserva o relay. Se falhar, a segunda tentativa usa o relay dos dois lados.
     async call(both) {
-      this.on.status('Seu amigo chegou. Conectando...');
+      this.on.status('Your friend is here. Connecting...');
       const link = this.makeLink(this.servers);
       clearTimeout(this.timer);
       const code = await link.invite();
@@ -133,7 +133,7 @@
         if (!both) return this.call(true);
         link.close();
         this.link = this.other = null;
-        this.on.status('A conexão com seu amigo falhou. Peça para ele entrar de novo.');
+        this.on.status('The connection to your friend failed. Ask them to join again.');
       }, 15000);
     }
     makeLink(servers) {
@@ -188,7 +188,7 @@
       ws.onclose = () => {
         clearInterval(beat);
         if (this.ws !== ws || this.done) return;
-        if (++this.tries > (this.seen ? 10 : 3)) return this.fail('Não consegui falar com o servidor de salas. Confira sua internet e tente de novo.');
+        if (++this.tries > (this.seen ? 10 : 3)) return this.fail('Could not reach the room server. Check your internet and try again.');
         this.retry = setTimeout(() => this.connect(), Math.min(8000, 700 * 2 ** this.tries));
       };
     }
@@ -212,7 +212,7 @@
       } else if (m.type === 'EXPIRE') {
         // Ninguém respondeu neste código. O anfitrião pode estar com o jogo em segundo plano, então insiste.
         if (this.host || this.answered) return;
-        this.on.status('Procurando a sala... Confira o código com seu amigo.');
+        this.on.status('Looking for the room... Check the code with your friend.');
         clearTimeout(this.again);
         this.again = setTimeout(() => this.knock(), 1500);
       } else if (m.type === 'OFFER' && this.host) this.welcome(m.src, m.payload);
@@ -222,7 +222,7 @@
     async knock() {
       if (this.answered || this.done) return;
       if (!this.link) {
-        this.on.status('Entrando na sala...');
+        this.on.status('Joining the room...');
         this.wait(40000);
         this.connectionId = 'dc_' + hidden();
         const link = this.makeLink(this.servers);
@@ -234,10 +234,10 @@
     }
     async finish(payload) {
       this.answered = true;
-      this.on.status('Sala encontrada. Conectando...');
+      this.on.status('Room found. Connecting...');
       this.wait(35000);
       this.planB(this.link);
-      try { await this.link.finish(UB.packCode('a', String(payload.sdp.sdp))); } catch { this.fail('A resposta da sala veio com erro. Tente de novo.'); }
+      try { await this.link.finish(UB.packCode('a', String(payload.sdp.sdp))); } catch { this.fail('The room replied with an error. Try again.'); }
     }
     async welcome(from, payload) {
       if (!payload || !payload.sdp) return;
@@ -248,13 +248,13 @@
       }
       // Quem recarregou a página volta com outra identidade: vale a chegada mais nova.
       this.connectionId = payload.connectionId;
-      this.on.status('Seu amigo chegou. Conectando...');
+      this.on.status('Your friend is here. Connecting...');
       const link = this.makeLink(this.servers);
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
         link.close();
         this.link = null;
-        this.on.status('A conexão com seu amigo falhou. Peça para ele entrar de novo.');
+        this.on.status('The connection to your friend failed. Ask them to join again.');
       }, 40000);
       try {
         await link.accept(UB.packCode('o', String(payload.sdp.sdp)));
@@ -262,7 +262,7 @@
         if (this.link !== link || this.done) return;
         this.say('ANSWER', from, link);
         this.planB(link);
-      } catch { this.on.status('Não entendi o pedido do seu amigo. Peça para ele recarregar a página.'); }
+      } catch { this.on.status('Could not read your friend’s request. Ask them to reload the page.'); }
     }
     // Se a ligação direta não abrir logo, as jogadas passam pelo servidor de repasse (repasse.js).
     planB(link) {
@@ -277,7 +277,7 @@
         if (!link.host) return;
         this.later = setTimeout(() => {
           if (!valid()) return;
-          this.on.status('A rede não deixou ligar direto. Conectando pelo servidor...');
+          this.on.status('The network blocked a direct link. Connecting through the server...');
           relay.start();
         }, 2500);
       }, 2500);
@@ -290,7 +290,7 @@
     }
     wait(ms) {
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.fail(this.answered ? 'Não deu para conectar com seu amigo. Recarreguem a página os dois e criem outra sala.' : 'Não achei essa sala. Confira o código e recarreguem a página os dois, para ficarem na mesma versão.'), ms);
+      this.timer = setTimeout(() => this.fail(this.answered ? 'Could not connect to your friend. Both reload the page and create a new room.' : 'Room not found. Check the code and both reload the page to get the same version.'), ms);
     }
     leave() {
       clearTimeout(this.again);

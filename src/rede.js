@@ -3,7 +3,7 @@
 // O Metered (TURN) entra apenas quando a conexão direta não é possível.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
-  const VERSION = (UB.NET_VERSION = 9);
+  const VERSION = (UB.NET_VERSION = 11);
   const T = { beat: 0, summon: 1, merge: 2, gift: 3, ping: 4, check: 5, hello: 10, start: 11, leave: 12 };
   const NAMES = ['', 'summon', 'merge', 'gift', 'ping'];
 
@@ -20,13 +20,13 @@
   };
   UB.unpackCode = function (code, kind) {
     const [head, ufrag, pwd, print, ...cands] = code.replace(/\s+/g, '').split('~');
-    if (head !== 'UB' + VERSION + kind) throw new Error(/^UB\d/.test(head) && head.slice(0, -1) !== 'UB' + VERSION ? 'Vocês estão com versões diferentes do jogo.' : kind === 'o' ? 'Isto não parece um convite.' : 'Isto não parece uma resposta.');
-    if (!/^[\w+/]{4,}$/.test(ufrag) || !/^[\w+/]{22,}$/.test(pwd) || !/^[\w+/]{43}$/.test(print)) throw new Error('O código veio incompleto. Copie de novo.');
+    if (head !== 'UB' + VERSION + kind) throw new Error(/^UB\d/.test(head) && head.slice(0, -1) !== 'UB' + VERSION ? 'You are on different versions of the game.' : kind === 'o' ? 'This does not look like an invite.' : 'This does not look like a reply.');
+    if (!/^[\w+/]{4,}$/.test(ufrag) || !/^[\w+/]{22,}$/.test(pwd) || !/^[\w+/]{43}$/.test(print)) throw new Error('The code is incomplete. Copy it again.');
     const hex = [...atob(print)].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':');
     const rank = { h: [126, 'host'], s: [100, 'srflx'], r: [2, 'relay'] };
     const lines = cands.slice(0, 12).map((c, i) => {
       const [t, ip, port] = c.split(',');
-      if (!rank[t] || !/^[\w.:-]+$/.test(ip) || !/^\d{1,5}$/.test(port)) throw new Error('O código veio incompleto. Copie de novo.');
+      if (!rank[t] || !/^[\w.:-]+$/.test(ip) || !/^\d{1,5}$/.test(port)) throw new Error('The code is incomplete. Copy it again.');
       const extra = t === 'h' ? '' : ' raddr 0.0.0.0 rport 9';
       return `candidate:${i + 1} 1 udp ${rank[t][0] * 16777216 + (65535 - i) * 256 + 255} ${ip} ${port} typ ${rank[t][1]}${extra}`;
     });

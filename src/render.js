@@ -155,33 +155,20 @@
         return;
       }
       if (this.numbers.length >= 48) this.numbers.shift();
-      this.numbers.push({ ...e, age: 0, life: e.crit ? 1.05 : 0.75, side: Math.random() - 0.5 });
+      this.numbers.push({ ...e, age: 0, life: e.crit ? 0.8 : 0.5, side: Math.random() - 0.5 });
     }
 
+    // Golpe normal: número pequeno ao lado do inimigo. Só o crítico ganha destaque, e contido.
     drawNumber(n) {
       const { g, S } = this;
       const k = n.age / n.life;
-      const punch = this.calm ? 1 : 1 + Math.max(0, 1 - n.age / 0.14) * 1.1;
-      const base = S * (0.5 + Math.min(0.36, Math.log10(1 + n.amount) * 0.11)) * (n.crit ? 1.55 : 1) * (n.owner === this.me ? 1 : 0.8);
-      const p = this.P(n.x, n.y, 0.9 + k * 0.9);
-      const x = p.x + n.side * S * 0.7;
-      g.globalAlpha = Math.max(0, Math.min(1, 2.4 - k * 2.4));
-      if (n.crit) {
-        g.beginPath();
-        for (let i = 0; i < 20; i++) {
-          const w = (i / 20) * TAU + 0.2;
-          const r = base * punch * (i % 2 ? 0.62 : 1.2);
-          g.lineTo(x + Math.cos(w) * r * 1.25, p.y - base * 0.35 + Math.sin(w) * r * 0.75);
-        }
-        g.closePath();
-        g.fillStyle = '#ffd21f';
-        g.fill();
-        g.lineWidth = base * 0.1;
-        g.strokeStyle = INK;
-        g.stroke();
-      }
+      const punch = !n.crit || this.calm ? 1 : 1 + Math.max(0, 1 - n.age / 0.12) * 0.35;
+      const size = Math.max(S * (n.crit ? 0.38 : 0.22), (n.crit ? 14 : 9) * Math.min(devicePixelRatio || 1, 1.75)) * punch;
+      const p = this.P(n.x, n.y, 0.55 + k * 0.35);
+      const x = p.x + n.side * S * 0.5;
+      g.globalAlpha = Math.max(0, Math.min(1, 2.4 - k * 2.4)) * (n.owner === this.me ? 1 : 0.7);
       const value = n.amount >= 10000 ? `${Math.round(n.amount / 1000)}k` : String(Math.round(n.amount));
-      this.text(n.crit ? value + '!' : value, x, p.y, base * punch, n.crit ? '#ff2d2d' : n.burn ? '#ff9a2e' : n.trap ? '#ffe04a' : '#ffffff');
+      this.text(n.crit ? value + '!' : value, x, p.y, size, n.crit ? '#ffd21f' : n.burn ? '#ff9a2e' : n.trap ? '#ffe9a0' : '#ffffff');
       g.globalAlpha = 1;
     }
 
@@ -317,6 +304,23 @@
         g.fill();
       }
       g.globalAlpha = 1;
+      // Cada cenário tem o seu marco: lago, lava, mata fechada, cristais, casario ou cactos.
+      const liquid = { water: ['#eafcff', '#3fa8d0', '#7fd4ea'], lava: ['#3a1c24', '#ff5a1f', '#ffc23a'] }[b.kind];
+      for (const [i, layer] of [[0, 0.78], [1, 0.66]]) {
+        g.fillStyle = liquid ? liquid[i] : i ? T.spots[1] : T.edge;
+        for (const o of b.block) {
+          hexPath(g, o.x, o.y, liquid ? layer : layer - 0.1);
+          g.fill();
+        }
+      }
+      if (liquid) {
+        g.fillStyle = liquid[2];
+        for (const o of b.block) for (let i = 0; i < 4; i++) {
+          g.beginPath();
+          g.ellipse(o.x + (random() - 0.5) * 0.7, o.y + (random() - 0.5) * 0.6, 0.1 + random() * 0.14, 0.04 + random() * 0.04, 0, 0, TAU);
+          g.fill();
+        }
+      }
       const trail = (color, width, dy = 0) => {
         g.strokeStyle = color;
         g.lineWidth = width;
@@ -391,7 +395,14 @@
         e.add('hex', '#8f5c3a', [s.x, 0.34, s.y], [1.52, 0.46, 1.52], null, 0, 0.1);
         e.add('hex', '#ffc83f', [s.x, 0.56, s.y], [1.6, 0.07, 1.6], null, 0.08, 1);
         e.add('hex', b.players > 1 ? OWNER[b.heroes.indexOf(s)] : '#e8472b', [s.x, 0.6, s.y], [1.4, 0.06, 1.4], null, 0, 0.1);
-      }      const busy = [...b.slots, ...b.heroes, b.fire];
+      }
+      const deco = { houses: ['cabana', 'casinha'], forest: ['copa', 'pinheiro'], crystal: ['cristal', 'cristal'], cactus: ['cacto', 'pedra'] }[b.kind];
+      b.block.forEach((o, i) => {
+        // Na água e na lava vai só um marco ou outro, para o líquido aparecer.
+        const name = deco ? deco[i % deco.length] : i % 4 ? null : b.theme === 'vulcao' ? 'vulcao' : b.theme === 'praia' ? 'jangada' : 'pedra';
+        if (name) e.group([o.x, deco ? 0 : 0.02, o.y], [0, (random() - 0.5) * 0.9, 0], deco ? 0.68 + random() * 0.14 : 0.95, () => UB.model.prop(e, name));
+      });
+      const busy = [...b.slots, ...b.heroes, b.fire, ...b.block];
       for (const lane of b.lanes) for (let d = 0; d < lane.length; d += 0.4) busy.push(lane.at(d));
       const props = [];
       for (let i = 0; i < 1400 && props.length < 34; i++) {
@@ -478,7 +489,7 @@
         const c = sim.players[i] && this.casts[i];
         if (!c || c.age >= 1.4) return;
         const p = this.P(s.x, s.y, 2.7 + c.age * 0.25);
-        const shout = { brasa: '+Dano!', fole: '+Ritmo!', capivara: '+Brasas!', guara: 'Lentidão!', tiao: 'Desconto!', luneta: '+Alcance!', curupira: 'Crítico!', jaci: 'Caçada!', aurora: 'Arraial!' }[sim.players[i].hero];
+        const shout = { brasa: '+Damage!', fole: '+Tempo!', capivara: '+Embers!', guara: 'Slow!', tiao: 'Discount!', luneta: '+Range!', curupira: 'Crits!', jaci: 'Hunt!', aurora: 'Party!' }[sim.players[i].hero];
         g.globalAlpha = Math.min(1, (1.4 - c.age) * 3);
         this.text(shout, p.x, p.y, this.S * (0.46 + Math.max(0, 0.2 - c.age) * 1.5), UB.HEROES[sim.players[i].hero].color);
         g.globalAlpha = 1;
@@ -507,8 +518,8 @@
 
     marks(sim, ui, t) {
       const e = this.engine;
-      const active = ui.drag ? ui.drag.slot : ui.selected;
-      const shown = active !== null ? active : ui.hover;
+      const active = ui.drag ? ui.drag.slot : null;
+      const shown = active ?? ui.hover ?? (ui.info && ui.info.slot !== undefined ? ui.info.slot : null);
       const plate = (i, color, alpha) => {
         const s = this.board.slots[i];
         e.target('clear').alpha = alpha;
@@ -705,13 +716,13 @@
         this.text('-' + f.lost, p.x, p.y, S * 0.6, '#ff5a4a');
       } else if (f.type === 'twin') {
         const p = this.P(f.x, f.y, 1 + k * 0.4);
-        this.text('Derrubem o irmão!', p.x, p.y, S * 0.34, '#ff8aa0');
+        this.text('Take down the twin!', p.x, p.y, S * 0.34, '#ff8aa0');
       } else if (f.type === 'revive') {
         const p = this.P(f.x, f.y, 1 + k * 0.4);
-        this.text('Voltou!', p.x, p.y, S * 0.36, '#9fe6ff');
+        this.text('It’s back!', p.x, p.y, S * 0.36, '#9fe6ff');
       } else if (f.type === 'ping') {
         const p = this.P(f.sx, f.sy, 1.3 + Math.abs(Math.sin(f.age * 5)) * 0.25);
-        this.text('Aqui!', p.x, p.y, S * 0.4, OWNER[f.player]);
+        this.text('Here!', p.x, p.y, S * 0.4, OWNER[f.player]);
       }
       g.globalAlpha = 1;
     }

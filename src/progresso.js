@@ -71,9 +71,9 @@
       const { base, everyRounds, win, speed } = UB.LOOT;
       const parts = [[`Round ${wave}`, base + Math.floor(wave / everyRounds)]];
       if (won) {
-        parts.push(['Vitória', win]);
+        parts.push(['Victory', win]);
         const fast = speed.find(([minutes]) => time <= minutes * 60);
-        if (fast) parts.push([`Venceu em menos de ${fast[0]} min`, fast[1]]);
+        if (fast) parts.push([`Won in under ${fast[0]} min`, fast[1]]);
       }
       return parts;
     },

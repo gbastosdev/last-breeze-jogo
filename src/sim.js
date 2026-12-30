@@ -39,7 +39,7 @@
       this.stats = players.map(() => ({ total: 0, cards: {} }));
       this.players = players.map((p) => ({
         deck: p.deck.slice(), hero: p.hero, levels: p.levels || {}, coins: R.startCoins,
-        summons: 0, queue: [], last: null, streak: 0,
+        summons: 0, queue: [],
       }));
       this.players.forEach((p, i) => { p.coins += Math.round(this.heroBonus(i, 'start')); });
       for (const p of this.players) while (p.queue.length < R.queueSize) p.queue.push(this.draw(p));
@@ -55,11 +55,8 @@
     }
 
     draw(p) {
-      const options = p.streak >= UB.RULES.maxRepeat ? p.deck.filter((d) => d !== p.last) : p.deck;
-      const type = options[Math.floor(this.random() * options.length)];
-      p.streak = type === p.last ? p.streak + 1 : 1;
-      p.last = type;
-      return type;
+      // Sorteio puro: as 5 cartas têm sempre a mesma chance, sem olhar raridade nem o que saiu antes.
+      return p.deck[Math.floor(this.random() * p.deck.length)];
     }
 
     takeNext(player) {
@@ -145,12 +142,15 @@
       const fits = !help.tags || help.tags.includes(UB.CARDS[unit.type].tag);
       return fits ? (help[key] || 0) * this.heroPower(p) : 0;
     }
+    defOf(unit) {
+      return UB.cardAt(unit.type, this.players[unit.owner].levels[unit.type] || 1);
+    }
     cardPower(unit) {
       return 1 + UB.RULES.cardLevelPower * ((this.players[unit.owner].levels[unit.type] || 1) - 1);
     }
     // Força extra de quem cresce a cada wave que passa em campo.
     growthOf(unit) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       return def.growth ? def.growth * Math.min(def.growthWaves, this.wave - unit.born) : 0;
     }
     powerOf(unit) {
@@ -168,7 +168,7 @@
       return Math.min(sum, UB.RULES[key + 'Cap']);
     }
     auraOf(unit, key) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       return (def[key] + def[key + 'PerLevel'] * (unit.level - 1)) * this.cardPower(unit);
     }
     hasteAt(slot) {
@@ -177,7 +177,7 @@
     // Força no lugar onde a carta está: conta a benção e, para quem anda em bando, os vizinhos encostados.
     powerAt(slot) {
       const unit = this.units[slot];
-      const { pack } = UB.CARDS[unit.type];
+      const { pack } = this.defOf(unit);
       let power = this.powerOf(unit) * (1 + this.auraAt(slot, 'bless'));
       if (pack) {
         const { x, y } = this.board.slots[slot];
@@ -187,13 +187,13 @@
       return power;
     }
     critOf(unit) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       return { chance: (def.crit || 0) + this.heroHelp(unit, 'crit'), times: def.critPower || 2 };
     }
     // Números mostrados no painel: já contam nível, herói, vizinhos e crescimento.
     statsOf(slot) {
       const unit = this.units[slot];
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       const power = this.powerAt(slot);
       const crit = this.critOf(unit);
       const wait = def.interval ? def.interval / (1 + this.hasteAt(slot)) : 0;
@@ -206,10 +206,10 @@
       };
     }
     incomeOf(unit) {
-      return Math.round(UB.CARDS[unit.type].income * UB.pow(2.1, unit.level - 1) * this.cardPower(unit));
+      return Math.round(this.defOf(unit).income * UB.pow(2.1, unit.level - 1) * this.cardPower(unit));
     }
     rangeOf(unit) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       return def.aura || (def.range ? def.range + 0.1 * (unit.level - 1) + this.heroHelp(unit, 'range') : 0);
     }
 
@@ -253,7 +253,7 @@
 
     armorOf(enemy) {
       const armor = enemy.type === 'inverno' && enemy.phase === 3 ? 0.4 : UB.ENEMIES[enemy.type].armor || 0;
-      return enemy.crackLeft > 0 ? armor * (1 - UB.CARDS.fornalha.crack) : armor;
+      return enemy.crackLeft > 0 ? armor * (1 - enemy.crack) : armor;
     }
 
     // Só conta o que saiu da vida ou do escudo: golpe maior que o inimigo não vale mais.
@@ -321,7 +321,7 @@
     // ---- Cartas em ação ----
     // Até count alvos ao alcance, do melhor para o pior.
     pickTargets(slot, unit, count) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       const { x, y } = this.board.slots[slot];
       const range = this.rangeOf(unit);
       const list = [];
@@ -370,7 +370,7 @@
     }
 
     act(slot, unit) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       const power = this.powerAt(slot);
       if (def.income) {
         const coins = this.incomeOf(unit);
@@ -403,7 +403,7 @@
         this.hit(e, damage * extra, def.pierce, unit, { crit });
         if (def.execute && !e.dead && !boss && !twin && e.hp < e.maxHp * def.execute) {
           this.tally(unit, e.hp + e.shield);
-          this.pop(e, e.hp + e.shield, unit, { crit: true });
+          this.pop(e, e.hp + e.shield, unit);
           this.kill(e);
         }
         if (def.bounty && e.dead) {
@@ -411,7 +411,7 @@
           this.players[unit.owner].coins += coins;
           this.emit('income', { slot, coins });
         }
-        if (def.crack) e.crackLeft = def.crackTime;
+        if (def.crack) [e.crackLeft, e.crack] = [def.crackTime, def.crack];
         if (def.jumps) damage *= def.jumpFalloff;
       }
       this.emit('shot', { slot, unit: unit.type, level: unit.level, x, y, points, crit });
@@ -419,7 +419,7 @@
     }
 
     layTrap(slot, unit, power) {
-      const def = UB.CARDS[unit.type];
+      const def = this.defOf(unit);
       const { x, y } = this.board.slots[slot];
       const range = this.rangeOf(unit);
       if (this.traps.filter((t) => t.unit === unit.id).length >= def.trapLimit) return false;
@@ -572,9 +572,9 @@
           this.frozen[slot] = Math.max(0, this.frozen[slot] - dt);
           return;
         }
-        if (!unit || UB.CARDS[unit.type].aura) return;
+        if (!unit || this.defOf(unit).aura) return;
         unit.cooldown -= dt * (1 + this.hasteAt(slot));
-        if (unit.cooldown <= 0) unit.cooldown = this.act(slot, unit) ? UB.CARDS[unit.type].interval : 0;
+        if (unit.cooldown <= 0) unit.cooldown = this.act(slot, unit) ? this.defOf(unit).interval : 0;
       });
       this.enemies = this.enemies.filter((e) => !e.dead);
       if (this.lives <= 0) {

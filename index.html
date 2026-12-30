@@ -1,61 +1,61 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Last Breeze</title>
-<link rel="stylesheet" href="style.css?v=9e29216">
+<link rel="stylesheet" href="style.css?v=3462b6e">
 </head>
 <body>
 <main id="jogo">
   <canvas id="cena" aria-hidden="true"></canvas>
-  <canvas id="tela" aria-label="Campo de jogo"></canvas>
+  <canvas id="tela" aria-label="Game field"></canvas>
 
-  <div id="vidas" class="placa" title="Chamas restantes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-4 2-5 3-8 1 1 2 2 2 4 2-3 3-6 2-10z" fill="#ff5a2e"/><path d="M12 11c1 3 3 3 3 6a3 3 0 0 1-6 0c0-2 2-3 3-6z" fill="#ffe27a"/></svg><span id="chamas"></span><b id="vidasNumero"></b></div>
+  <div id="vidas" class="placa" title="Flames left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-4 2-5 3-8 1 1 2 2 2 4 2-3 3-6 2-10z" fill="#ff5a2e"/><path d="M12 11c1 3 3 3 3 6a3 3 0 0 1-6 0c0-2 2-3 3-6z" fill="#ffe27a"/></svg><span id="chamas"></span><b id="vidasNumero"></b></div>
   <div id="centro">
     <div class="faixa"><small>Round</small><b id="wave">0/40</b></div>
     <div id="inimigos" class="placa"></div>
   </div>
   <div id="controles">
-    <button id="btSom" title="Som (M)">Som: sim</button>
-    <button id="btPausa" title="Pausar (P)">Pausar</button>
+    <button id="btSom" title="Sound (M)">Sound: on</button>
+    <button id="btPausa" title="Pause (P)">Pause</button>
   </div>
   <div id="aviso" aria-live="polite"></div>
 
   <div id="mao">
-    <div class="placa brasas" title="Brasas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 9 18 21H6L3 9z" fill="#ff8a1f"/><path d="M12 6l5 4-2 7H9L7 10z" fill="#ffe27a"/></svg><b id="moedas">0</b></div>
-    <div id="fila" aria-label="Próximas cartas"></div>
+    <div class="placa brasas" title="Embers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 9 18 21H6L3 9z" fill="#ff8a1f"/><path d="M12 6l5 4-2 7H9L7 10z" fill="#ffe27a"/></svg><b id="moedas">0</b></div>
+    <div id="fila" aria-label="Next cards"></div>
   </div>
   <p id="dica" hidden></p>
-  <aside id="ficha" hidden aria-label="Carta escolhida">
+  <aside id="ficha" hidden aria-label="Selected card">
     <div class="foto"><canvas></canvas><span class="grau"></span><span class="classe"></span></div>
     <div class="corpo">
       <small id="fichaNivel"></small><b id="fichaNome"></b>
-      <dl><div><dt id="fichaRotulo"></dt><dd id="fichaForca"></dd></div><div id="fichaLinhaTotal"><dt>Dano total</dt><dd id="fichaTotal"></dd></div><div id="fichaLinhaTempo"><dt>Recarga</dt><dd id="fichaTempo"></dd></div></dl>
+      <dl><div><dt id="fichaRotulo"></dt><dd id="fichaForca"></dd></div><div id="fichaLinhaTotal"><dt>Total damage</dt><dd id="fichaTotal"></dd></div><div id="fichaLinhaTempo"><dt>Reload</dt><dd id="fichaTempo"></dd></div></dl>
       <p id="fichaTexto"></p>
     </div>
   </aside>
   <div id="parceiro" hidden>
     <canvas></canvas>
-    <div><b><span id="parceiroMoedas">0</span> brasas</b><small id="parceiroEstado"></small></div>
-    <button id="btPresente" title="Dar 20 brasas ao parceiro (G)">Dar 20</button>
-    <button id="btAvisar" title="Avisar um lugar (Q ou botão direito)">Avisar</button>
+    <div><b><span id="parceiroMoedas">0</span> embers</b><small id="parceiroEstado"></small></div>
+    <button id="btPresente" title="Give 20 embers to your partner (G)">Give 20</button>
+    <button id="btAvisar" title="Ping a spot (Q or right click)">Ping</button>
   </div>
 </main>
 <div id="painel" hidden></div>
-<script src="src/data.js?v=9e29216"></script>
-<script src="src/mapas.js?v=9e29216"></script>
-<script src="src/sim.js?v=9e29216"></script>
-<script src="src/bot.js?v=9e29216"></script>
-<script src="src/progresso.js?v=9e29216"></script>
-<script src="src/audio.js?v=9e29216"></script>
-<script src="src/motor3d.js?v=9e29216"></script>
-<script src="src/modelos.js?v=9e29216"></script>
-<script src="src/render.js?v=9e29216"></script>
+<script src="src/data.js?v=3462b6e"></script>
+<script src="src/mapas.js?v=3462b6e"></script>
+<script src="src/sim.js?v=3462b6e"></script>
+<script src="src/bot.js?v=3462b6e"></script>
+<script src="src/progresso.js?v=3462b6e"></script>
+<script src="src/audio.js?v=3462b6e"></script>
+<script src="src/motor3d.js?v=3462b6e"></script>
+<script src="src/modelos.js?v=3462b6e"></script>
+<script src="src/render.js?v=3462b6e"></script>
 <script src="src/chave.js"></script>
-<script src="src/rede.js?v=9e29216"></script>
-<script src="src/repasse.js?v=9e29216"></script>
-<script src="src/sala.js?v=9e29216"></script>
-<script src="src/main.js?v=9e29216"></script>
+<script src="src/rede.js?v=3462b6e"></script>
+<script src="src/repasse.js?v=3462b6e"></script>
+<script src="src/sala.js?v=3462b6e"></script>
+<script src="src/main.js?v=3462b6e"></script>
 </body>
 </html>

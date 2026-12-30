@@ -4,14 +4,14 @@
   const $ = (id) => document.getElementById(id);
   const STEP = 1 / 60;
   const canvas = $('tela');
-  const ui = { clock: 0, hover: null, selected: null, drag: null, waiting: [], ping: false, info: null };
+  const ui = { clock: 0, hover: null, drag: null, waiting: [], ping: false, info: null };
   const choice = { deck: UB.STARTER.deck.slice(), hero: UB.STARTER.hero, mode: 'coop' };
   let renderer;
   try {
     renderer = new UB.Renderer($('cena'), canvas);
   } catch (error) {
     $('painel').hidden = false;
-    $('painel').textContent = `O jogo precisa de WebGL2. Atualize o navegador ou ligue a aceleração de vídeo. (${error.message})`;
+    $('painel').textContent = `The game needs WebGL2. Update your browser or turn on hardware acceleration. (${error.message})`;
     return;
   }
   let sim;
@@ -63,7 +63,7 @@
     me = player;
     sim = new UB.Sim(setup);
     renderer.setBoard(sim.board, me);
-    Object.assign(ui, { hover: null, selected: null, drag: null, waiting: [], ping: false, info: null });
+    Object.assign(ui, { hover: null, drag: null, waiting: [], ping: false, info: null });
     queueKey = waveKey = '';
     ui.dps = new Map();
     history.length = 0;
@@ -80,27 +80,27 @@
     UB.audio.unlock();
     running = true;
     ready = false;
+    closeDeckFull();
     $('painel').hidden = true;
   }
   async function finish(won) {
     const ended = sim;
     const loot = UB.progress.reward({ wave: sim.wave, won, time: sim.time });
     if (won) {
-      notice('Vitória!');
+      notice('Victory!');
       renderer.celebrate();
     }
     let text = won
-      ? `Vocês venceram os ${UB.WAVES.length} rounds com ${sim.lives} de ${UB.RULES.lives} chamas.`
-      : `Vocês chegaram ao round ${sim.wave} e derrotaram ${sim.kills} criaturas.`;
-    if (sim.players.length < 2) text = text.replace('Vocês venceram', 'Você venceu').replace('Vocês chegaram', 'Você chegou').replace('derrotaram', 'derrotou');
+      ? `You survived all ${UB.WAVES.length} rounds with ${sim.lives} of ${UB.RULES.lives} flames.`
+      : `You reached round ${sim.wave} and defeated ${sim.kills} creatures.`;
     const minutes = Math.floor(sim.time / 60);
-    text += ` Tempo: ${minutes}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`;
+    text += ` Time: ${minutes}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`;
     if (playing()) {
       link.playing = false;
-      if (link.relayed) text += ` A conexão usou ${Math.round((await link.route()).bytes / 1024)} KB do servidor de repasse até agora.`;
+      if (link.relayed) text += ` The connection has used ${Math.round((await link.route()).bytes / 1024)} KB of the relay server so far.`;
     }
     // Deixa a última animação aparecer antes do painel.
-    setTimeout(() => { if (sim === ended) showLoot(won ? 'A brasa resistiu' : 'A fogueira se apagou', text, loot, ended); }, won ? 1900 : 1100);
+    setTimeout(() => { if (sim === ended) showLoot(won ? 'The ember held on' : 'The fire went out', text, loot, ended); }, won ? 1900 : 1100);
   }
 
   // ---- Sala com o amigo ----
@@ -132,7 +132,7 @@
     p.textContent = text;
     return p;
   }
-  const cancelButton = () => button('Voltar', '', () => {
+  const cancelButton = () => button('Back', '', () => {
     if (room) room.cancel();
     room = null;
     ready = false;
@@ -153,7 +153,7 @@
     link.partner = null;
     load(setup, player);
     begin();
-    if (document.hidden) document.title = 'Seu amigo entrou! Last Breeze';
+    if (document.hidden) document.title = 'Your friend joined! Last Breeze';
   }
   function play() {
     UB.audio.unlock();
@@ -165,7 +165,7 @@
     if (online()) {
       ready = true;
       link.hello(loadout());
-      lobby('Quase lá', statusLine('Esperando seu amigo clicar em Jogar...'), cancelButton());
+      lobby('Almost there', statusLine('Waiting for your friend to press Play...'), cancelButton());
       return tryStart();
     }
     openRoom(invited);
@@ -178,56 +178,56 @@
     nextSeed = newSeed();
     begin();
   }
-  const helperButton = () => button('Jogar com um ajudante', '', playHelper);
+  const helperButton = () => button('Play with a helper', '', playHelper);
 
   function openRoom(code) {
     ready = true;
     const mine = !code;
     // O tabuleiro sorteado já aparece atrás enquanto o amigo não chega.
     if (mine) load({ seed: nextSeed, players: [loadout(), pickPartner()] });
-    lobby(mine ? 'Criando a sala' : `Sala ${code}`, statusLine('Falando com o servidor...'), cancelButton());
+    lobby(mine ? 'Creating the room' : `Room ${code}`, statusLine('Talking to the server...'), cancelButton());
     room = UB.openRoom(code, {
       status: say,
       code: showInvite,
       fail: (text) => {
         room = null;
         ready = false;
-        lobby('Não deu certo', statusLine(text), button('Tentar de novo', 'principal', () => openRoom(code)), helperButton(), cancelButton());
+        lobby('That didn’t work', statusLine(text), button('Try again', 'principal', () => openRoom(code)), helperButton(), cancelButton());
       },
       open: (opened) => {
         link = opened;
         room = null;
         forgetInvite();
-        say('Conectado! Começando...');
+        say('Connected! Starting...');
         link.hello(loadout());
         tryStart();
       },
       hello: tryStart,
       start: (setup) => enterGame(setup, 1),
-      leave: () => takeOver('Seu parceiro saiu. Um ajudante assumiu o lado dele.'),
+      leave: () => takeOver('Your partner left. A helper took over that side.'),
       close: () => {
         ready = false;
-        takeOver('A conexão caiu. Um ajudante assumiu.');
-        if (!$('painel').hidden && $('painel').className === 'sala') menu('A conexão caiu', 'Clique em Jogar para abrir outra sala.');
+        takeOver('Connection lost. A helper took over.');
+        if (!$('painel').hidden && $('painel').className === 'sala') menu('Connection lost', 'Press Play to open another room.');
       },
     });
   }
   function showInvite(code) {
     const address = `${location.origin}${location.pathname}?sala=${code}`;
-    const copy = button('Copiar link', 'principal', async () => {
+    const copy = button('Copy link', 'principal', async () => {
       try {
         await navigator.clipboard.writeText(address);
-        copy.textContent = 'Copiado! Mande ao seu amigo';
-      } catch { copy.textContent = 'Não deu para copiar: diga o código'; }
+        copy.textContent = 'Copied! Send it to your friend';
+      } catch { copy.textContent = 'Could not copy: read the code out'; }
     });
     const line = el('p', 'codigo');
     line.textContent = code;
-    const share = navigator.share ? [button('Compartilhar', '', () => navigator.share({ title: 'Last Breeze', text: 'Vem defender a fogueira comigo!', url: address }).catch(() => {}))] : [];
-    lobby('Código da sala', line, copy, ...share, statusLine('Diga este código ao seu amigo: ele digita em Código da sala e clica em Entrar. A partida começa sozinha.'), helperButton(), cancelButton());
+    const share = navigator.share ? [button('Share', '', () => navigator.share({ title: 'Last Breeze', text: 'Come defend the fire with me!', url: address }).catch(() => {}))] : [];
+    lobby('Room code', line, copy, ...share, statusLine('Tell your friend this code: they type it in Room code and press Join. The match starts by itself.'), helperButton(), cancelButton());
   }
 
   // ---- Menu ----
-  const HOME = ['Last Breeze', 'Protejam a última fogueira por 40 rounds. Funda cartas iguais: o resultado sobe de nível, mas vira o próximo tipo da fila.'];
+  const HOME = ['Last Breeze', 'Protect the last campfire for 40 rounds. Merge matching cards: the result levels up but becomes the next type in line.'];
   function saveChoice() {
     try { localStorage.setItem('ultima-brasa-escolha', JSON.stringify(choice)); } catch { /* sem armazenamento */ }
   }
@@ -240,52 +240,61 @@
   }
   // Números da carta no nível atual da coleção, antes do herói e das fusões.
   function cardStats(id) {
-    const def = UB.CARDS[id];
+    const def = UB.cardAt(id, UB.progress.level(id));
     const power = 1 + UB.RULES.cardLevelPower * (UB.progress.level(id) - 1);
-    const n = (v, digits = 2) => v.toLocaleString('pt-BR', { maximumFractionDigits: digits });
+    const n = (v, digits = 2) => v.toLocaleString('en-US', { maximumFractionDigits: digits });
     const pct = (v) => `${n(v * 100, 0)}%`;
     const rows = [];
-    if (def.damage) rows.push([def.trap ? 'Dano da bombinha' : 'Dano', n(def.damage * power, 0)], ['Velocidade', `${n(1 / def.interval)}/s`]);
+    if (def.damage) rows.push([def.trap ? 'Bomb damage' : 'Damage', n(def.damage * power, 0)], ['Speed', `${n(1 / def.interval)}/s`]);
     if (def.income) {
       const coins = Math.round(def.income * power);
-      rows.push(['Brasas por segundo', n(coins / def.interval)], ['A cada ' + n(def.interval) + ' s', `+${coins}`]);
+      rows.push(['Embers/sec', n(coins / def.interval)], [`Every ${n(def.interval)}s`, `+${coins}`]);
     }
-    if (def.bless) rows.push(['Dano dos vizinhos', `+${pct(def.bless * power)}`]);
-    if (def.haste) rows.push(['Velocidade dos vizinhos', `+${pct(def.haste * power)}`]);
-    if (def.burn) rows.push(['Queimadura', `${n(def.burn * power, 0)}/s por ${n(def.burnTime)} s`]);
-    if (def.crit) rows.push(['Crítico', `${pct(def.crit)} (x${n(def.critPower)})`]);
-    if (def.slow) rows.push(['Lentidão', `${pct(def.slow)} por ${n(def.slowTime)} s`]);
-    if (def.stun) rows.push(['Congela', `${n(def.stun)} s`]);
-    if (def.mark) rows.push(['Dano no marcado', `+${pct(def.mark)}`]);
-    if (def.multi) rows.push(['Alvos', n(def.multi)]);
-    if (def.nova) rows.push(['Alvos', 'todos']);
-    if (def.jumps) rows.push(['Saltos do raio', n(def.jumps)]);
-    if (def.growth) rows.push(['Por round', `+${pct(def.growth)} (até +${pct(def.growth * def.growthWaves)})`]);
-    if (def.ramp) rows.push(['Aquecendo', `até +${pct(def.ramp * def.rampMax)}`]);
-    if (def.pack) rows.push(['Por vizinho', `+${pct(def.pack)}`]);
-    if (def.execute) rows.push(['Engole', `abaixo de ${pct(def.execute)} da vida`]);
-    if (def.push) rows.push(['Empurrão', `${n(def.push)} casa`]);
-    if (def.crack) rows.push(['Racha armadura', pct(def.crack)]);
-    if (def.bounty) rows.push(['Por abate', `+${Math.round(def.bounty * power)} brasas`]);
-    return rows.map(([label, v]) => `<span>${label}</span><i>${v}</i>`).join('');
+    if (def.bless) rows.push(['Ally damage', `+${pct(def.bless * power)}`]);
+    if (def.haste) rows.push(['Ally speed', `+${pct(def.haste * power)}`]);
+    if (def.burn) rows.push(['Burn', `${n(def.burn * power, 0)}/s · ${n(def.burnTime)}s`]);
+    if (def.crit) rows.push(['Crit', `${pct(def.crit)} x${n(def.critPower)}`]);
+    if (def.slow) rows.push(['Slow', `${pct(def.slow)} · ${n(def.slowTime)}s`]);
+    if (def.stun) rows.push(['Freeze', `${n(def.stun)}s`]);
+    if (def.mark) rows.push(['Mark', `+${pct(def.mark)}`]);
+    if (def.multi) rows.push(['Targets', n(def.multi)]);
+    if (def.nova) rows.push(['Targets', 'all']);
+    if (def.jumps) rows.push(['Jumps', n(def.jumps)]);
+    if (def.growth) rows.push(['Per round', `+${pct(def.growth)}`], ['Max growth', `+${pct(def.growth * def.growthWaves)}`]);
+    if (def.ramp) rows.push(['Max heat', `+${pct(def.ramp * def.rampMax)}`]);
+    if (def.pack) rows.push(['Per ally', `+${pct(def.pack)}`]);
+    if (def.execute) rows.push(['Execute', `<${pct(def.execute)} HP`]);
+    if (def.push) rows.push(['Push', `${n(def.push)} tile`]);
+    if (def.crack) rows.push(['Armor break', pct(def.crack)]);
+    if (def.bounty) rows.push(['Per kill', `+${Math.round(def.bounty * power)}`]);
+    return rows.map(([label, v]) => `<span>${label}</span><i>${v.replace('<', '&lt;')}</i>`).join('');
   }
-  // Aviso no meio da tela quando tentam pôr a sexta carta.
-  let alertTimer = 0;
-  function deckFull() {
-    let box = $('alerta');
-    if (!box) {
-      box = el('div', '', '<b>Baralho cheio!</b><span>Toque numa das 5 cartas escolhidas para tirá-la e depois escolha outra.</span>');
-      box.id = 'alerta';
-      box.setAttribute('role', 'alert');
-      document.body.append(box);
+  // Baralho cheio: mostra as 5 escolhidas; tocar numa delas tira do baralho.
+  function closeDeckFull() {
+    if ($('cheio')) $('cheio').remove();
+  }
+  function deckFull(refresh) {
+    closeDeckFull();
+    const veil = el('div', '', '<div class="caixa"><b>Your deck is full</b><span>Tap a card to remove it, then pick another.</span><div class="cinco"></div></div>');
+    veil.id = 'cheio';
+    veil.setAttribute('role', 'dialog');
+    veil.setAttribute('aria-modal', 'true');
+    for (const id of choice.deck) {
+      const chip = button(`<canvas></canvas><small>${UB.CARDS[id].name}</small><i aria-hidden="true">✕</i>`, 'ficha-fora', () => {
+        choice.deck = choice.deck.filter((d) => d !== id);
+        closeDeckFull();
+        refresh();
+      });
+      chip.style.setProperty('--cor', UB.CARDS[id].color);
+      chip.setAttribute('aria-label', `Remove ${UB.CARDS[id].name}`);
+      UB.portrait(chip.querySelector('canvas'), id);
+      veil.querySelector('.cinco').append(chip);
     }
-    const pulse = [box, ...document.querySelectorAll('#baralho .carta.escolhida')];
-    for (const node of pulse) node.classList.remove('avisa');
-    void box.offsetWidth; // recomeça a animação em toques seguidos
-    for (const node of pulse) node.classList.add('avisa');
-    box.hidden = false;
-    clearTimeout(alertTimer);
-    alertTimer = setTimeout(() => { box.hidden = true; }, 2600);
+    veil.querySelector('.caixa').append(button('Keep this deck', '', closeDeckFull));
+    veil.onclick = (event) => { if (event.target === veil) closeDeckFull(); };
+    veil.onkeydown = (event) => { if (event.key === 'Escape') closeDeckFull(); };
+    document.body.append(veil);
+    veil.querySelector('button').focus();
     UB.audio.unlock();
     UB.audio.play({ type: 'full' });
   }
@@ -298,7 +307,7 @@
     node.style.setProperty('--cor', def.color);
     node.style.setProperty('--raro', rarity.color);
     const pick = el('button', 'marcar', `<span class="retrato"><canvas></canvas></span>${def.tag ? `<span class="classe">${def.tag}</span>` : ''}
-      <span class="nivel">${owned ? `Nv ${progress.level(id)}` : 'Falta achar'}</span><span class="raridade">${rarity.name}</span><b>${def.name}</b><small class="titulo">${def.title}</small>${body}`);
+      <span class="nivel">${owned ? `Lv ${progress.level(id)}` : 'Not found'}</span><span class="raridade">${rarity.name}</span><b>${def.name}</b><small class="titulo">${def.title}</small>${body}`);
     pick.setAttribute('aria-pressed', selected);
     pick.disabled = !owned;
     pick.onclick = onPick;
@@ -307,7 +316,7 @@
     if (!owned) return node;
     const need = progress.need(id);
     const have = progress.copies(id);
-    const up = button(need === null ? 'Nível máximo' : progress.ready(id) ? `Subir de nível (${need})` : `${have} de ${need} cópias`, 'melhorar', () => {
+    const up = button(need === null ? 'Max level' : progress.ready(id) ? `Level up (${need})` : `${have} of ${need} copies`, 'melhorar', () => {
       if (!progress.upgrade(id)) return;
       UB.audio.unlock();
       UB.audio.play({ type: 'merge', level: 3 });
@@ -324,13 +333,13 @@
   // Placar do fim: quanto cada jogador bateu, carta por carta.
   function scoreboard(ended) {
     const box = el('div', 'placar');
-    const number = (n) => Math.round(n).toLocaleString('pt-BR');
+    const number = (n) => Math.round(n).toLocaleString('en-US');
     const order = ended.players.map((_, i) => i).sort((a, b) => (a === me ? -1 : b === me ? 1 : 0));
     for (const i of order) {
       const { total, cards } = ended.stats[i];
       const rows = Object.entries(cards).sort((a, b) => b[1] - a[1]);
-      const who = i === me ? 'Você' : helper ? 'Ajudante' : 'Parceiro';
-      const table = el('table', '', `<caption>${who} <small>${UB.HEROES[ended.players[i].hero].name}</small></caption><thead><tr><th>Unidade</th><th>Dano</th><th>Parte</th></tr></thead><tbody>${rows.map(([id, n], r) => `<tr${r ? '' : ' class="topo"'}><td>${UB.CARDS[id].name}${r ? '' : ' <em>bateu mais</em>'}</td><td>${number(n)}</td><td>${Math.round((100 * n) / total)}%</td></tr>`).join('') || '<tr><td colspan="3">Sem dano</td></tr>'}</tbody><tfoot><tr><td>Total</td><td>${number(total)}</td><td></td></tr></tfoot>`);
+      const who = i === me ? 'You' : helper ? 'Helper' : 'Partner';
+      const table = el('table', '', `<caption>${who} <small>${UB.HEROES[ended.players[i].hero].name}</small></caption><thead><tr><th>Unit</th><th>Damage</th><th>Share</th></tr></thead><tbody>${rows.map(([id, n], r) => `<tr${r ? '' : ' class="topo"'}><td>${UB.CARDS[id].name}${r ? '' : ' <em>top hitter</em>'}</td><td>${number(n)}</td><td>${Math.round((100 * n) / total)}%</td></tr>`).join('') || '<tr><td colspan="3">No damage</td></tr>'}</tbody><tfoot><tr><td>Total</td><td>${number(total)}</td><td></td></tr></tfoot>`);
       if (ended.players.length > 1) table.style.setProperty('--cor', i ? '#ff7fb0' : '#35c9ae');
       box.append(table);
     }
@@ -342,20 +351,20 @@
     const panel = $('painel');
     panel.className = 'premio';
     panel.hidden = false;
-    const sum = el('div', 'soma', loot.parts.map(([label, n]) => `<span>${label} <b>+${n}</b></span>`).join('') + `<span class="total">${loot.total} cartas</span>`);
+    const sum = el('div', 'soma', loot.parts.map(([label, n]) => `<span>${label} <b>+${n}</b></span>`).join('') + `<span class="total">${loot.total} cards</span>`);
     const list = el('div', 'achados');
     loot.items.forEach((o, i) => {
       const def = UB.CARDS[o.id] || UB.HEROES[o.id];
       const rarity = UB.rarityOf(o.id);
       const ready = UB.progress.ready(o.id);
-      const node = el('div', 'achado', `<span class="retrato"><canvas></canvas></span><em>x${o.count}</em>${o.fresh ? '<strong>Nova!</strong>' : ''}<b>${def.name}</b><small>${rarity.name}${UB.HEROES[o.id] ? ' · Herói' : ''}</small>${ready ? '<small class="pode">Pode subir de nível</small>' : ''}`);
+      const node = el('div', 'achado', `<span class="retrato"><canvas></canvas></span><em>x${o.count}</em>${o.fresh ? '<strong>New!</strong>' : ''}<b>${def.name}</b><small>${rarity.name}${UB.HEROES[o.id] ? ' · Hero' : ''}</small>${ready ? '<small class="pode">Ready to level up</small>' : ''}`);
       node.style.setProperty('--cor', def.color);
       node.style.setProperty('--raro', rarity.color);
       node.style.animationDelay = `${i * 70}ms`;
       UB.portrait(node.querySelector('canvas'), o.id);
       list.append(node);
     });
-    panel.replaceChildren(el('h1', '', title), el('p', '', text), scoreboard(ended), sum, list, button('Ver minha coleção', 'principal', () => menu(...HOME)));
+    panel.replaceChildren(el('h1', '', title), el('p', '', text), scoreboard(ended), sum, list, button('See my collection', 'principal', () => menu(...HOME)));
     panel.scrollTop = 0;
   }
 
@@ -369,9 +378,9 @@
       const scroll = panel.scrollTop;
       const best = UB.progress.best();
       const total = UB.CARD_IDS.length + UB.HERO_IDS.length;
-      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa resumo', `<b>${UB.progress.count()}/${total}</b> na coleção${best ? ` <small>Recorde: round ${best}</small>` : ''}`));
+      panel.replaceChildren(el('h1', '', title), el('p', '', text), el('div', 'placa resumo', `<b>${UB.progress.count()}/${total}</b> in your collection${best ? ` <small>Best: round ${best}</small>` : ''}`));
       const options = el('div', 'opcoes');
-      for (const [value, label] of [['coop', 'COOP'], ['solo', 'Sozinho']]) {
+      for (const [value, label] of [['coop', 'CO-OP'], ['solo', 'Solo']]) {
         const b = button(label, 'escolha', () => { choice.mode = value; build(); });
         b.setAttribute('aria-pressed', choice.mode === value);
         options.append(b);
@@ -382,7 +391,7 @@
         const def = UB.HEROES[id];
         heroes.append(cardNode(id, def, choice.hero === id, `<span class="traco">${def.passive}</span>`, () => { choice.hero = id; build(); }, build));
       }
-      panel.append(el('h2', '', 'Herói <small>fica no palanque e ajuda as cartas do baralho</small>'), heroes);
+      panel.append(el('h2', '', 'Hero <small>stands on the podium and helps your deck</small>'), heroes);
       const full = choice.deck.length >= 5;
       const cards = el('div', 'cartas' + (full ? ' cheio' : ''));
       cards.id = 'baralho';
@@ -390,23 +399,23 @@
         const def = UB.CARDS[id];
         cards.append(cardNode(id, def, choice.deck.includes(id), `<span class="traco">${def.trait}</span><span class="numeros">${cardStats(id)}</span>`, () => {
           if (choice.deck.includes(id)) choice.deck = choice.deck.filter((d) => d !== id);
-          else if (full) return deckFull();
+          else if (full) return deckFull(build);
           else choice.deck = [...choice.deck, id];
           build();
         }, build));
       }
-      panel.append(el('h2', '', `Baralho <small>${choice.deck.length} de 5 cartas. Cópias ganhas nas partidas sobem o nível.</small>`), cards);
+      panel.append(el('h2', '', `Deck <small>${choice.deck.length} of 5 cards. Copies won in matches raise their level.</small>`), cards);
 
-      const start = button('Jogar', 'principal', play);
-      if (choice.mode === 'coop' && invited && !online()) start.textContent = `Entrar na sala ${invited}`;
+      const start = button('Play', 'principal', play);
+      if (choice.mode === 'coop' && invited && !online()) start.textContent = `Join room ${invited}`;
       if (choice.deck.length !== 5) {
-        start.textContent = `Escolha 5 cartas (${choice.deck.length} agora)`;
+        start.textContent = `Pick 5 cards (${choice.deck.length} now)`;
         start.disabled = true;
       } else saveChoice();
       panel.append(start);
       if (choice.mode === 'coop' && !invited && !online()) {
         // Para quem recebeu só o código, sem o link.
-        const form = el('form', 'entrar', '<input maxlength="4" placeholder="Código da sala" autocomplete="off" aria-label="Código da sala"><button>Entrar</button>');
+        const form = el('form', 'entrar', '<input maxlength="4" placeholder="Room code" autocomplete="off" aria-label="Room code"><button>Join</button>');
         form.onsubmit = (event) => {
           event.preventDefault();
           const code = UB.cleanCode(form.elements[0].value);
@@ -427,11 +436,11 @@
     panel.hidden = running;
     if (running) return;
     panel.className = 'curto';
-    const quit = button('Sair da partida', '', () => {
+    const quit = button('Leave match', '', () => {
       if (playing()) link.leave();
       menu(...HOME);
     });
-    panel.replaceChildren(el('h1', '', 'Pausado'), ...(playing() ? [el('p', '', 'Seu parceiro também fica esperando.')] : []), button('Continuar', 'principal', togglePause), quit);
+    panel.replaceChildren(el('h1', '', 'Paused'), ...(playing() ? [el('p', '', 'Your partner is waiting too.')] : []), button('Resume', 'principal', togglePause), quit);
   }
 
   // ---- Comandos ----
@@ -444,7 +453,7 @@
   }
   function gift() {
     if (!sim.players[1 - me]) return;
-    if (sim.players[me].coins < UB.RULES.gift) notice('Faltam brasas');
+    if (sim.players[me].coins < UB.RULES.gift) notice('Not enough embers');
     else send({ type: 'gift' });
   }
   function pingMode() {
@@ -455,14 +464,14 @@
   function summon(slot) {
     const p = sim.players[me];
     if (!sim.canUse(me, slot) || sim.units[slot] || sim.frozen[slot] > 0) return;
-    if (p.coins < sim.cost(me)) return notice('Faltam brasas');
+    if (p.coins < sim.cost(me)) return notice('Not enough embers');
     if (ui.waiting.some((o) => o.slot === slot)) return;
     if (playing()) ui.waiting.push({ slot, card: p.queue[0], until: sim.tick + link.delay + 2 });
     send({ type: 'summon', slot });
   }
   function toggleSound() {
     UB.audio.on = !UB.audio.on;
-    setText('btSom', UB.audio.on ? 'Som: sim' : 'Som: não');
+    setText('btSom', UB.audio.on ? 'Sound: on' : 'Sound: off');
   }
 
   const mine = (slot) => slot !== null && slot >= 0 && sim.units[slot] && sim.units[slot].owner === me;
@@ -494,9 +503,7 @@
     const slot = renderer.slotAt(point, sim.units);
     const from = press.slot;
     const dragged = ui.drag;
-    const selected = ui.selected;
     press = ui.drag = null;
-    ui.selected = null;
     if (event.pointerType === 'touch') ui.hover = null;
     if (!running) return;
     if (!dragged && slot === from) {
@@ -506,12 +513,10 @@
       ui.info = unit ? (ui.info && ui.info.id === unit.id ? null : { slot, id: unit.id }) : slot < 0 && hero >= 0 && hero < sim.players.length ? { hero } : null;
     }
     if (slot < 0) return;
+    // Fundir é só arrastando uma carta para cima da outra; tocar apenas mostra os números.
     if (dragged) {
       if (sim.canMerge(me, from, slot)) send({ type: 'merge', from, to: slot });
-    } else if (slot !== from) return;
-    else if (!sim.units[slot]) summon(slot);
-    else if (selected !== null && sim.canMerge(me, selected, slot)) send({ type: 'merge', from: selected, to: slot });
-    else if (mine(slot) && selected !== slot) ui.selected = slot;
+    } else if (slot === from && !sim.units[slot]) summon(slot);
   });
   canvas.addEventListener('pointercancel', () => { press = ui.drag = null; });
   canvas.addEventListener('pointerleave', () => { ui.hover = null; });
@@ -580,8 +585,8 @@
 
     const wait = waited > 0.7 && running;
     $('dica').hidden = !ui.ping && !wait;
-    if (wait) setText('dica', 'Esperando seu parceiro...');
-    else if (ui.ping) setText('dica', 'Toque num hexágono para avisar seu parceiro.');
+    if (wait) setText('dica', 'Waiting for your partner...');
+    else if (ui.ping) setText('dica', 'Tap a hex to ping your partner.');
     updateCard();
   }
 
@@ -604,41 +609,41 @@
       $('ficha').style.setProperty('--cor', def.color);
       const grade = unit && UB.LEVELS[unit.level];
       $('ficha').style.setProperty('--nivel', grade ? grade.color : '#fff4dc');
-      $('ficha').querySelector('.grau').textContent = unit ? `${grade.name} ${unit.level}/${UB.RULES.maxLevel}` : 'Herói';
-      $('ficha').querySelector('.classe').textContent = unit ? def.tag : 'Passivo';
+      $('ficha').querySelector('.grau').textContent = unit ? `${grade.name} ${unit.level}/${UB.RULES.maxLevel}` : 'Hero';
+      $('ficha').querySelector('.classe').textContent = unit ? def.tag : 'Passive';
     }
     const level = sim.players[owner].levels[id] || 1;
-    setText('fichaNivel', `Nv. ${level}${owner === me ? '' : ' · do parceiro'}`);
+    setText('fichaNivel', `Lv. ${level}${owner === me ? '' : ' · partner’s'}`);
     setText('fichaNome', `${def.name}, ${def.title}`);
     $('ficha').querySelector('dl').hidden = !unit;
     if (!unit) return setText('fichaTexto', `${def.passive}.`);
     const s = sim.statsOf(info.slot);
-    const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 100 ? 1 : 0 });
-    const [label, value] = s.coins ? ['Brasas por segundo', (s.coins / s.wait).toLocaleString('pt-BR', { maximumFractionDigits: 2 })] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(ui.dps.get(unit.id) || 0)];
+    const number = (n) => n.toLocaleString('en-US', { maximumFractionDigits: n < 100 ? 1 : 0 });
+    const [label, value] = s.coins ? ['Embers per second', (s.coins / s.wait).toLocaleString('en-US', { maximumFractionDigits: 2 })] : s.boost ? [def.bless ? 'Neighbor damage' : 'Neighbor speed', `+${Math.round(s.boost * 100)}%`] : ['Damage per second', number(ui.dps.get(unit.id) || 0)];
     $('fichaLinhaTotal').hidden = !!(s.coins || s.boost);
     setText('fichaTotal', number(Math.round(unit.dealt || 0)));
     setText('fichaRotulo', label);
     setText('fichaForca', value);
     $('fichaLinhaTempo').hidden = !s.wait;
-    if (s.wait) setText('fichaTempo', `${s.wait.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`);
-    const grown = sim.growthOf(unit) ? ` Agora: +${Math.round(sim.growthOf(unit) * 100)}%.` : '';
-    const next = owner === me && unit.level < UB.RULES.maxLevel ? ` Ao fundir, vira ${UB.CARDS[sim.players[me].queue[0]].name}.` : '';
-    const each = s.coins ? ` Ganha +${s.coins} por vez.` : '';
+    if (s.wait) setText('fichaTempo', `${s.wait.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`);
+    const grown = sim.growthOf(unit) ? ` Now: +${Math.round(sim.growthOf(unit) * 100)}%.` : '';
+    const next = owner === me && unit.level < UB.RULES.maxLevel ? ` Merging turns it into ${UB.CARDS[sim.players[me].queue[0]].name}.` : '';
+    const each = s.coins ? ` Earns +${s.coins} each time.` : '';
     setText('fichaTexto', `${def.trait}.${each}${grown}${next}`);
   }
   function handleEvents() {
     for (const e of sim.events) {
       renderer.addEvent(e, sim);
       UB.audio.play(e);
-      if (e.type === 'leak' && sim.lives > 0) notice('Passou um! Última chance');
+      if (e.type === 'leak' && sim.lives > 0) notice('One got through! Last chance');
       if (e.type === 'wave' && e.wave === 1) {
         const now = sim;
         notice(UB.THEMES[sim.board.theme]);
-        if (sim.players.length > 1) setTimeout(() => { if (sim === now && running && sim.wave === 1) notice(`Defenda o lado ${me ? 'rosa' : 'verde'}`); }, 2000);
+        if (sim.players.length > 1) setTimeout(() => { if (sim === now && running && sim.wave === 1) notice(`Defend the ${me ? 'pink' : 'green'} side`); }, 2000);
       }
       else if (e.type === 'wave') notice(e.title ? `Round ${e.wave}: ${e.title}` : `Round ${e.wave}`);
-      if (e.type === 'phase') notice(e.phase === 2 ? 'O Inverno congela suas cartas' : 'O Inverno endurece');
-      if (e.type === 'gift' && e.player !== me) notice(`Seu parceiro mandou ${UB.RULES.gift} brasas`);
+      if (e.type === 'phase') notice(e.phase === 2 ? 'Winter freezes your cards' : 'Winter hardens');
+      if (e.type === 'gift' && e.player !== me) notice(`Your partner sent ${UB.RULES.gift} embers`);
       if (e.type === 'won' || e.type === 'lost') finish(e.type === 'won');
     }
     sim.events.length = 0;
@@ -673,7 +678,7 @@
         link.before(sim);
         if (link.differs) {
           link.differs = false;
-          notice('As partidas ficaram diferentes. Recomecem, por favor.');
+          notice('The two games went out of sync. Please restart.');
         }
       } else {
         waited = 0;
@@ -687,7 +692,6 @@
     const dt = Math.min(0.1, (now - previous) / 1000);
     previous = now;
     if (running) advance(dt);
-    if (ui.selected !== null && !mine(ui.selected)) ui.selected = null;
     if (ui.drag && !mine(ui.drag.slot)) ui.drag = null;
     ui.waiting = ui.waiting.filter((o) => !sim.units[o.slot] && sim.tick < o.until);
     handleEvents();
