@@ -238,12 +238,56 @@
       if (Array.isArray(saved.deck) && saved.deck.length === 5 && new Set(saved.deck).size === 5 && saved.deck.every((id) => UB.CARDS[id] && UB.progress.owned(id))) choice.deck = saved.deck;
     } catch { /* usa o baralho inicial */ }
   }
-  function statBars(id) {
+  // Números da carta no nível atual da coleção, antes do herói e das fusões.
+  function cardStats(id) {
     const def = UB.CARDS[id];
-    const rows = def.damage
-      ? [['Dano', def.damage / 82], ['Veloc.', 0.5 / def.interval], ['Alcance', def.range / 3.7]]
-      : def.aura ? [[def.bless ? 'Benção' : 'Aceleração', 0.8], ['Alcance', def.aura / 3.7]] : [['Renda', 0.8]];
-    return rows.map(([label, v]) => `<span>${label}</span><i style="--v:${Math.round(Math.max(0.1, Math.min(1, v)) * 100)}%"></i>`).join('');
+    const power = 1 + UB.RULES.cardLevelPower * (UB.progress.level(id) - 1);
+    const n = (v, digits = 2) => v.toLocaleString('pt-BR', { maximumFractionDigits: digits });
+    const pct = (v) => `${n(v * 100, 0)}%`;
+    const rows = [];
+    if (def.damage) rows.push([def.trap ? 'Dano da bombinha' : 'Dano', n(def.damage * power, 0)], ['Velocidade', `${n(1 / def.interval)}/s`]);
+    if (def.income) {
+      const coins = Math.round(def.income * power);
+      rows.push(['Brasas por segundo', n(coins / def.interval)], ['A cada ' + n(def.interval) + ' s', `+${coins}`]);
+    }
+    if (def.bless) rows.push(['Dano dos vizinhos', `+${pct(def.bless * power)}`]);
+    if (def.haste) rows.push(['Velocidade dos vizinhos', `+${pct(def.haste * power)}`]);
+    if (def.burn) rows.push(['Queimadura', `${n(def.burn * power, 0)}/s por ${n(def.burnTime)} s`]);
+    if (def.crit) rows.push(['Crítico', `${pct(def.crit)} (x${n(def.critPower)})`]);
+    if (def.slow) rows.push(['Lentidão', `${pct(def.slow)} por ${n(def.slowTime)} s`]);
+    if (def.stun) rows.push(['Congela', `${n(def.stun)} s`]);
+    if (def.mark) rows.push(['Dano no marcado', `+${pct(def.mark)}`]);
+    if (def.multi) rows.push(['Alvos', n(def.multi)]);
+    if (def.nova) rows.push(['Alvos', 'todos']);
+    if (def.jumps) rows.push(['Saltos do raio', n(def.jumps)]);
+    if (def.growth) rows.push(['Por round', `+${pct(def.growth)} (até +${pct(def.growth * def.growthWaves)})`]);
+    if (def.ramp) rows.push(['Aquecendo', `até +${pct(def.ramp * def.rampMax)}`]);
+    if (def.pack) rows.push(['Por vizinho', `+${pct(def.pack)}`]);
+    if (def.execute) rows.push(['Engole', `abaixo de ${pct(def.execute)} da vida`]);
+    if (def.push) rows.push(['Empurrão', `${n(def.push)} casa`]);
+    if (def.crack) rows.push(['Racha armadura', pct(def.crack)]);
+    if (def.bounty) rows.push(['Por abate', `+${Math.round(def.bounty * power)} brasas`]);
+    return rows.map(([label, v]) => `<span>${label}</span><i>${v}</i>`).join('');
+  }
+  // Aviso no meio da tela quando tentam pôr a sexta carta.
+  let alertTimer = 0;
+  function deckFull() {
+    let box = $('alerta');
+    if (!box) {
+      box = el('div', '', '<b>Baralho cheio!</b><span>Toque numa das 5 cartas escolhidas para tirá-la e depois escolha outra.</span>');
+      box.id = 'alerta';
+      box.setAttribute('role', 'alert');
+      document.body.append(box);
+    }
+    const pulse = [box, ...document.querySelectorAll('#baralho .carta.escolhida')];
+    for (const node of pulse) node.classList.remove('avisa');
+    void box.offsetWidth; // recomeça a animação em toques seguidos
+    for (const node of pulse) node.classList.add('avisa');
+    box.hidden = false;
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(() => { box.hidden = true; }, 2600);
+    UB.audio.unlock();
+    UB.audio.play({ type: 'full' });
   }
   // Carta da coleção: clicar escolhe; o botão gasta as cópias e sobe o nível.
   function cardNode(id, def, selected, body, onPick, refresh) {
@@ -339,11 +383,15 @@
         heroes.append(cardNode(id, def, choice.hero === id, `<span class="traco">${def.passive}</span>`, () => { choice.hero = id; build(); }, build));
       }
       panel.append(el('h2', '', 'Herói <small>fica no palanque e ajuda as cartas do baralho</small>'), heroes);
-      const cards = el('div', 'cartas');
+      const full = choice.deck.length >= 5;
+      const cards = el('div', 'cartas' + (full ? ' cheio' : ''));
+      cards.id = 'baralho';
       for (const id of byRarity(UB.CARD_IDS, UB.CARDS)) {
         const def = UB.CARDS[id];
-        cards.append(cardNode(id, def, choice.deck.includes(id), `<span class="traco">${def.trait}</span><span class="barras">${statBars(id)}</span>`, () => {
-          choice.deck = choice.deck.includes(id) ? choice.deck.filter((d) => d !== id) : [...choice.deck, id];
+        cards.append(cardNode(id, def, choice.deck.includes(id), `<span class="traco">${def.trait}</span><span class="numeros">${cardStats(id)}</span>`, () => {
+          if (choice.deck.includes(id)) choice.deck = choice.deck.filter((d) => d !== id);
+          else if (full) return deckFull();
+          else choice.deck = [...choice.deck, id];
           build();
         }, build));
       }
@@ -566,7 +614,7 @@
     if (!unit) return setText('fichaTexto', `${def.passive}.`);
     const s = sim.statsOf(info.slot);
     const number = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: n < 100 ? 1 : 0 });
-    const [label, value] = s.coins ? ['Brasas por vez', `+${s.coins}`] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(ui.dps.get(unit.id) || 0)];
+    const [label, value] = s.coins ? ['Brasas por segundo', (s.coins / s.wait).toLocaleString('pt-BR', { maximumFractionDigits: 2 })] : s.boost ? [def.bless ? 'Dano dos vizinhos' : 'Aceleração', `+${Math.round(s.boost * 100)}%`] : ['Dano por segundo', number(ui.dps.get(unit.id) || 0)];
     $('fichaLinhaTotal').hidden = !!(s.coins || s.boost);
     setText('fichaTotal', number(Math.round(unit.dealt || 0)));
     setText('fichaRotulo', label);
@@ -575,7 +623,8 @@
     if (s.wait) setText('fichaTempo', `${s.wait.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} s`);
     const grown = sim.growthOf(unit) ? ` Agora: +${Math.round(sim.growthOf(unit) * 100)}%.` : '';
     const next = owner === me && unit.level < UB.RULES.maxLevel ? ` Ao fundir, vira ${UB.CARDS[sim.players[me].queue[0]].name}.` : '';
-    setText('fichaTexto', `${def.trait}.${grown}${next}`);
+    const each = s.coins ? ` Ganha +${s.coins} por vez.` : '';
+    setText('fichaTexto', `${def.trait}.${each}${grown}${next}`);
   }
   function handleEvents() {
     for (const e of sim.events) {

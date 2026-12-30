@@ -21,6 +21,7 @@
   }
 
   const sounds = {
+    full: () => [180, 140].forEach((f, i) => tone(f, 0.16, { type: 'square', volume: 0.06, delay: i * 0.14 })),
     summon: () => tone(260, 0.16, { type: 'triangle', to: 390 }),
     merge: (e) => [0, 0.07, 0.14].forEach((d, i) => tone(300 * (1 + 0.12 * e.level) * [1, 1.25, 1.5][i], 0.25, { delay: d })),
     gift: () => [660, 880].forEach((f, i) => tone(f, 0.15, { delay: i * 0.08, volume: 0.08 })),
