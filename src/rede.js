@@ -3,7 +3,7 @@
 // O Metered (TURN) entra apenas quando a conexão direta não é possível.
 (function () {
   const UB = (globalThis.UB = globalThis.UB || {});
-  const VERSION = (UB.NET_VERSION = 8);
+  const VERSION = (UB.NET_VERSION = 9);
   const T = { beat: 0, summon: 1, merge: 2, gift: 3, ping: 4, check: 5, hello: 10, start: 11, leave: 12 };
   const NAMES = ['', 'summon', 'merge', 'gift', 'ping'];
 

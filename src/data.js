@@ -105,7 +105,7 @@
     guardiao: { name: 'Portão Partido', hp: 22, speed: 0.75, coins: 120, size: 0.42, color: '#5f7fb8', boss: true, shield: 0.35, shieldDelay: 3 },
     maeGeada: { name: 'Mãe-Geada', hp: 30, speed: 0.65, coins: 200, size: 0.52, color: '#cfe9ff', boss: true, freezeEvery: 7, freezeCount: 2, freezeTime: 4 },
     coruja: { name: 'Coruja da Nevasca', hp: 34, speed: 0.6, coins: 280, size: 0.52, color: '#c9c4f5', boss: true, dashEvery: 6, dashTime: 1.1, dash: 3 },
-    inverno: { name: 'O Longo Inverno', hp: 42, speed: 0.6, coins: 0, size: 0.6, color: '#eef6ff', boss: true, freezeEvery: 8, freezeCount: 3, freezeTime: 4, phases: true },
+    inverno: { name: 'O Longo Inverno', hp: 42, speed: 0.6, coins: 0, size: 0.6, color: '#eef6ff', boss: true, final: true, freezeEvery: 8, freezeCount: 3, freezeTime: 4, phases: true },
   };
 
   // 40 rounds. Cada lado recebe a sua horda; mini chefes (5, 15, 25, 35) vêm no meio dela

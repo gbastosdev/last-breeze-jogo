@@ -532,9 +532,10 @@
         }
         if (e.dist >= this.board.lanes[e.lane].length) {
           e.dead = true;
-          // Qualquer um que passa, até chefe, gasta uma chance.
-          this.lives = Math.max(0, this.lives - 1);
-          this.emit('leak', { lost: 1 });
+          // Qualquer um que passa gasta uma chance; o chefe final gasta todas.
+          const lost = def.final ? this.lives : Math.min(1, this.lives);
+          this.lives -= lost;
+          this.emit('leak', { lost });
         }
       }
     }
